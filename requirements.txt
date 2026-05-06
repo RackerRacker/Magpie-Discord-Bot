@@ -1,0 +1,18 @@
+# ── Core bot framework ────────────────────────────────────────────────────────
+discord.py>=2.3.2
+python-dotenv>=1.0.0
+
+# ── Music ─────────────────────────────────────────────────────────────────────
+yt-dlp>=2024.1.1           # YouTube / audio extraction
+PyNaCl>=1.5.0              # Voice support for discord.py
+
+# ── Minecraft integration ─────────────────────────────────────────────────────
+mcstatus>=11.0.0            # Server-list ping & query protocol
+mcrcon>=0.7.0               # RCON client
+
+# ── Optional: FFmpeg is required for voice/music but is a system binary.
+#   Install it separately:
+#     Ubuntu/Debian : sudo apt install ffmpeg
+#     macOS (brew)  : brew install ffmpeg
+#     Windows       : https://ffmpeg.org/download.html
+#                     Add ffmpeg/bin to your PATH environment variable.

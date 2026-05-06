@@ -1,0 +1,131 @@
+"""
+╔══════════════════════════════════════════════════════════════╗
+║              DISCORD + MINECRAFT BOT  —  main.py             ║
+║  Entry-point: loads all Cogs and starts the bot.             ║
+╚══════════════════════════════════════════════════════════════╝
+"""
+
+import asyncio
+import logging
+import sys
+
+import discord
+from discord.ext import commands
+
+from config import (
+    DISCORD_TOKEN,
+    COMMAND_PREFIX,
+    LOG_CHANNEL_ID,
+    INTENTS_CONFIG,
+)
+
+# ─── Logging Setup ────────────────────────────────────────────────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler("bot.log", encoding="utf-8"),
+    ],
+)
+log = logging.getLogger("bot.main")
+
+# ─── Intents ──────────────────────────────────────────────────────────────────
+intents = discord.Intents.default()
+intents.message_content  = INTENTS_CONFIG["message_content"]
+intents.members          = INTENTS_CONFIG["members"]
+intents.guilds           = INTENTS_CONFIG["guilds"]
+intents.voice_states     = INTENTS_CONFIG["voice_states"]
+intents.presences        = INTENTS_CONFIG["presences"]
+
+
+# ─── Bot Subclass ──────────────────────────────────────────────────────────────
+class MCDiscordBot(commands.Bot):
+    """Custom Bot subclass with startup/teardown hooks."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            command_prefix=COMMAND_PREFIX,
+            intents=intents,
+            help_command=None,          # We supply our own help embed
+            case_insensitive=True,
+        )
+
+    # ------------------------------------------------------------------
+    async def setup_hook(self) -> None:
+        """Called once before the bot connects — loads all Cogs.
+
+        Extension paths map to the folder structure:
+          music.cog          →  music/cog.py
+          minecraft.cog      →  minecraft/cog.py
+          minecraft.bridge   →  minecraft/bridge.py
+          utility.cog        →  utility/cog.py
+        """
+        cogs = [
+            "music.cog",
+            "minecraft.cog",
+            "minecraft.bridge",
+            "utility.cog",
+        ]
+        for cog in cogs:
+            try:
+                await self.load_extension(cog)
+                log.info("✅  Loaded cog: %s", cog)
+            except Exception as exc:
+                log.error("❌  Failed to load cog %s: %s", cog, exc)
+
+    # ------------------------------------------------------------------
+    async def on_ready(self) -> None:
+        log.info("━" * 50)
+        log.info("🤖  Logged in as %s (ID: %s)", self.user, self.user.id)
+        log.info("📡  Connected to %d guild(s)", len(self.guilds))
+        log.info("━" * 50)
+
+        await self.change_presence(
+            activity=discord.Activity(
+                type=discord.ActivityType.watching,
+                name="Minecraft | !help",
+            )
+        )
+
+    # ------------------------------------------------------------------
+    async def on_command_error(
+        self, ctx: commands.Context, error: commands.CommandError
+    ) -> None:
+        """Global error handler — surfaces friendly messages."""
+        if isinstance(error, commands.CommandNotFound):
+            return  # silently ignore unknown commands
+
+        if isinstance(error, commands.MissingRequiredArgument):
+            await ctx.send(
+                embed=discord.Embed(
+                    description=f"⚠️ Missing argument: `{error.param.name}`",
+                    color=discord.Color.orange(),
+                )
+            )
+        elif isinstance(error, commands.CheckFailure):
+            await ctx.send(
+                embed=discord.Embed(
+                    description="🚫 You don't have permission to use this command.",
+                    color=discord.Color.red(),
+                )
+            )
+        else:
+            log.error("Unhandled error in command '%s': %s", ctx.command, error)
+            await ctx.send(
+                embed=discord.Embed(
+                    description=f"❌ An unexpected error occurred:\n```{error}```",
+                    color=discord.Color.red(),
+                )
+            )
+
+
+# ─── Entry-point ──────────────────────────────────────────────────────────────
+async def main() -> None:
+    bot = MCDiscordBot()
+    async with bot:
+        await bot.start(DISCORD_TOKEN)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
