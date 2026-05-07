@@ -26,15 +26,15 @@ COMMAND_PREFIX: str = "!"
 
 # ◀ EDIT ▶  The numeric ID of the text channel where MC events are logged.
 #           Right-click the channel → Copy Channel ID (Developer Mode required).
-LOG_CHANNEL_ID: int = int(os.getenv("LOG_CHANNEL_ID", "0"))
+LOG_CHANNEL_ID: int = int(os.getenv("LOG_CHANNEL_ID", "1501845378905931899"))
 
 # ◀ EDIT ▶  The numeric ID of the text channel used for the Discord↔MC bridge.
 #           Messages sent here are forwarded to Minecraft chat via RCON.
-BRIDGE_CHANNEL_ID: int = int(os.getenv("BRIDGE_CHANNEL_ID", "0"))
+BRIDGE_CHANNEL_ID: int = int(os.getenv("BRIDGE_CHANNEL_ID", "1501846493831893022"))
 
 # ◀ EDIT ▶  ID(s) of roles allowed to run privileged commands (!stop, !cleanup…)
 ADMIN_ROLE_IDS: list[int] = [
-    int(os.getenv("ADMIN_ROLE_ID", "0")),
+    int(os.getenv("ADMIN_ROLE_ID", "1029705930364960788")),
     # Add more role IDs as needed, e.g.: 987654321098765432
 ]
 
