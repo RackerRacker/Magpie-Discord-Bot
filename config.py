@@ -19,7 +19,7 @@ load_dotenv()
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ◀ EDIT ▶  Paste your Discord bot token from https://discord.com/developers
-DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "YOUR_DISCORD_BOT_TOKEN_HERE")
+DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "MTI0NDA5MTM4NTc0NjAzNDc4OA.Ghx9tj.f93i7YTXvUWuwIe3zWmICZZIe9PRLMiIzgINj4")
 
 # ◀ EDIT ▶  The character(s) that prefix every command (e.g. "!", "?", "mc!")
 COMMAND_PREFIX: str = "!"
@@ -79,19 +79,19 @@ INTENTS_CONFIG: dict = {
 #   └─────────────────┴──────────────────────────────────────────────────────┘
 
 # ◀ EDIT ▶
-MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "YOUR_MC_SERVER_IP_HERE")
-MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "25565"))
+MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "192.168.0.51")
+MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "23232"))
 QUERY_PORT: int     = int(os.getenv("QUERY_PORT",    "25565"))
 RCON_PORT: int      = int(os.getenv("RCON_PORT",     "25575"))
 
 # ◀ EDIT ▶  This MUST match rcon.password in server.properties
-RCON_PASSWORD: str  = os.getenv("RCON_PASSWORD", "YOUR_RCON_PASSWORD_HERE")
+RCON_PASSWORD: str  = os.getenv("RCON_PASSWORD", "SHXAhHGysKQW2rTYua4B")
 
 # ◀ EDIT ▶  Full path to the server's latest.log file (or "" to disable)
 MC_LOG_PATH: str    = os.getenv("MC_LOG_PATH", "")
 
 # How often (seconds) the background task polls the MC server
-MC_POLL_INTERVAL: int = 60
+MC_POLL_INTERVAL: int = 3600
 
 
 # ══════════════════════════════════════════════════════════════════════════════

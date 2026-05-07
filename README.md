@@ -1,4 +1,4 @@
-# 🤖 Discord + Minecraft Bot
+# S.C.O.O.B.Y>
 
 A modular Discord bot built with **discord.py**, featuring a full music system (via **yt-dlp**),
 live Minecraft server monitoring (**mcstatus** + **mcrcon**), a Discord↔MC chat bridge, and rich
@@ -198,4 +198,4 @@ The bot posts rich embeds in `LOG_CHANNEL_ID` automatically every 60 seconds:
 
 **Achievement detection not working**
 → Set `MC_LOG_PATH` to the absolute path of `logs/latest.log`.  The bot must have read access to that file.
-# S.C.O.O.B.Y.
+
