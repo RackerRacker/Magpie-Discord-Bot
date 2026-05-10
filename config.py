@@ -19,22 +19,22 @@ load_dotenv()
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ◀ EDIT ▶  Paste your Discord bot token from https://discord.com/developers
-DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "MTI0NDA5MTM4NTc0NjAzNDc4OA.Ghx9tj.f93i7YTXvUWuwIe3zWmICZZIe9PRLMiIzgINj4")
+DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "YOUR_DISCORD_BOT_TOKEN_HERE")
 
 # ◀ EDIT ▶  The character(s) that prefix every command (e.g. "!", "?", "mc!")
 COMMAND_PREFIX: str = "!"
 
 # ◀ EDIT ▶  The numeric ID of the text channel where MC events are logged.
 #           Right-click the channel → Copy Channel ID (Developer Mode required).
-LOG_CHANNEL_ID: int = int(os.getenv("LOG_CHANNEL_ID", "1501845378905931899"))
+LOG_CHANNEL_ID: int = int(os.getenv("LOG_CHANNEL_ID", "0"))
 
 # ◀ EDIT ▶  The numeric ID of the text channel used for the Discord↔MC bridge.
 #           Messages sent here are forwarded to Minecraft chat via RCON.
-BRIDGE_CHANNEL_ID: int = int(os.getenv("BRIDGE_CHANNEL_ID", "1501846493831893022"))
+BRIDGE_CHANNEL_ID: int = int(os.getenv("BRIDGE_CHANNEL_ID", "0"))
 
 # ◀ EDIT ▶  ID(s) of roles allowed to run privileged commands (!stop, !cleanup…)
 ADMIN_ROLE_IDS: list[int] = [
-    int(os.getenv("ADMIN_ROLE_ID", "1029705930364960788")),
+    int(os.getenv("ADMIN_ROLE_ID", "0")),
     # Add more role IDs as needed, e.g.: 987654321098765432
 ]
 
@@ -52,7 +52,6 @@ INTENTS_CONFIG: dict = {
 # 2.  MINECRAFT SERVER SETTINGS
 # ══════════════════════════════════════════════════════════════════════════════
 #
-#   How to find these values:
 #   ┌─────────────────┬──────────────────────────────────────────────────────┐
 #   │  MC_SERVER_IP   │ Your server's IP address or hostname.                │
 #   │                 │ If running locally: "127.0.0.1" or "localhost".      │
@@ -69,29 +68,59 @@ INTENTS_CONFIG: dict = {
 #   ├─────────────────┼──────────────────────────────────────────────────────┤
 #   │  RCON_PASSWORD  │ Must match server.properties → "rcon.password".      │
 #   │                 │ Choose a STRONG password — RCON has full server ops! │
-#   ├─────────────────┼──────────────────────────────────────────────────────┤
-#   │  MC_LOG_PATH    │ Absolute path to latest.log on the SAME machine.     │
-#   │                 │ Typical paths:                                        │
-#   │                 │   Linux:   /opt/minecraft/logs/latest.log            │
-#   │                 │   Windows: C:\MC_Server\logs\latest.log              │
-#   │                 │ Leave blank ("") to disable log-based achievement    │
-#   │                 │ detection (RCON fallback will still work).           │
 #   └─────────────────┴──────────────────────────────────────────────────────┘
+#
+#   NOTE: MC_LOG_PATH has been removed.
+#   Join/leave/advancement/chat events are now handled entirely by the
+#   Discord Integration mod (ErdbeerbaerLP).  Our bot only uses mcstatus
+#   for server health polling and mcrcon for admin commands.
 
 # ◀ EDIT ▶
-MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "192.168.0.51")
-MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "23232"))
+MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "YOUR_MC_SERVER_IP_HERE")
+MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "25565"))
 QUERY_PORT: int     = int(os.getenv("QUERY_PORT",    "25565"))
 RCON_PORT: int      = int(os.getenv("RCON_PORT",     "25575"))
 
 # ◀ EDIT ▶  This MUST match rcon.password in server.properties
-RCON_PASSWORD: str  = os.getenv("RCON_PASSWORD", "SHXAhHGysKQW2rTYua4B")
+RCON_PASSWORD: str  = os.getenv("RCON_PASSWORD", "YOUR_RCON_PASSWORD_HERE")
 
-# ◀ EDIT ▶  Full path to the server's latest.log file (or "" to disable)
-MC_LOG_PATH: str    = os.getenv("MC_LOG_PATH", "")
+# How often (seconds) the background task polls the MC server for online/offline status
+MC_POLL_INTERVAL: int = 60
 
-# How often (seconds) the background task polls the MC server
-MC_POLL_INTERVAL: int = 3600
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2b.  DISCORD INTEGRATION MOD SETTINGS  (ErdbeerbaerLP)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+#   The Discord Integration Forge mod handles all MC<->Discord event relay
+#   (chat, join/leave, advancements, deaths) using its own bot token and
+#   webhook.  Configure the mod's TOML file on the Minecraft server, NOT here.
+#
+#   Mod config location on your MC server:
+#     <server root>/config/discordintegration.toml
+#
+#   Minimum mod config you need to set:
+#   ┌──────────────────────┬────────────────────────────────────────────────┐
+#   │  botToken            │ Your Discord bot token (same one as this bot,  │
+#   │                      │ OR a second dedicated bot — either works).      │
+#   ├──────────────────────┼────────────────────────────────────────────────┤
+#   │  botChannel          │ The Discord channel ID where MC events appear.  │
+#   │                      │ Should match BRIDGE_CHANNEL_ID above.           │
+#   ├──────────────────────┼────────────────────────────────────────────────┤
+#   │  webhook.enable      │ Set to true to use webhook mode (player faces,  │
+#   │                      │ custom names).  The mod creates the webhook.    │
+#   └──────────────────────┴────────────────────────────────────────────────┘
+#
+#   See the full sample config at the bottom of this file.
+#
+#   DISCORD_INTEGRATION_CHANNEL_ID must match the channel ID you put in
+#   the mod's botChannel field.  Our bot uses this to avoid double-posting
+#   when it receives webhook messages from the mod in that channel.
+
+# ◀ EDIT ▶  Same value as botChannel in discordintegration.toml
+DISCORD_INTEGRATION_CHANNEL_ID: int = int(
+    os.getenv("DISCORD_INTEGRATION_CHANNEL_ID", "0")
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -153,3 +182,30 @@ RCON_PORT=25575
 RCON_PASSWORD=super_secret_password
 MC_LOG_PATH=/opt/minecraft/logs/latest.log
 """
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 7.  DISCORD INTEGRATION MOD — discordintegration.toml SAMPLE
+# ══════════════════════════════════════════════════════════════════════════════
+#   Place this file at:  <MC server root>/config/discordintegration.toml
+#   The mod generates a default on first launch — these are the key fields
+#   you MUST customise.
+#
+# [general]
+# botToken = "YOUR_DISCORD_BOT_TOKEN_HERE"
+# botChannel = "123456789012345679"       # same as BRIDGE_CHANNEL_ID
+# enableUpdateChecker = true
+# allowWebhookMessages = true             # lets our bot's RCON messages pass through
+#
+# [webhook]
+# enable = true                           # shows player faces + real usernames
+# serverAvatarURL = "https://raw.githubusercontent.com/ErdbeerbaerLP/Discord-Chat-Integration/master/images/srv.png"
+# serverName = "My MC Server"
+#
+# [messages]
+# playerJoin  = "**%player%** joined the game"
+# playerLeave = "**%player%** left the game"
+# playerDeath = "**%player%** %death_message%"
+# advancement = "**%player%** earned the advancement **%advancement%**"
+# serverStart = "Server is now **online** 🟢"
+# serverStop  = "Server is now **offline** 🔴"
+# ══════════════════════════════════════════════════════════════════════════════

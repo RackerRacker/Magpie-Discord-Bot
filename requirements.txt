@@ -1,10 +1,12 @@
 # ── Core bot framework ────────────────────────────────────────────────────────
-discord.py>=2.3.2
+# Install with the [voice] extra — this pulls in PyNaCl + aiohttp voice deps
+# in one shot and avoids the "library needed in order to use voice" runtime error.
+discord.py[voice]>=2.3.2
 python-dotenv>=1.0.0
 
 # ── Music ─────────────────────────────────────────────────────────────────────
 yt-dlp>=2024.1.1           # YouTube / audio extraction
-PyNaCl>=1.5.0              # Voice support for discord.py
+PyNaCl>=1.5.0              # Voice encryption (also pulled in by discord.py[voice])
 
 # ── Minecraft integration ─────────────────────────────────────────────────────
 mcstatus>=11.0.0            # Server-list ping & query protocol

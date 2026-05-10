@@ -1,34 +1,29 @@
 """
-cogs/minecraft.py  —  Minecraft Integration Cog
+minecraft/cog.py  —  Minecraft Integration Cog
 ═══════════════════════════════════════════════════════════════
-Features:
-  • Background task (every 60 s) that:
-      – Detects players joining / leaving
-      – Detects advancement (achievement) announcements via log parsing
-      – Falls back to RCON `advancement` polling when no log path is set
-  • !mcstatus     — Rich embed with server status, TPS, player list
-  • !tps          — Quick TPS readout via RCON
-  • !players      — Current online player list
-  • !rcon <cmd>   — Run an arbitrary RCON command (admin only)
+With the Discord Integration mod (ErdbeerbaerLP) installed on the
+Minecraft server, the mod now owns ALL event relay:
 
-Implementation notes:
-  ┌──────────────────────────────────────────────────────────────┐
-  │  mcstatus is used for query-protocol pings (player list,      │
-  │  version, motd, latency).                                     │
-  │                                                               │
-  │  mcrcon is used for RCON commands (TPS, sending say messages, │
-  │  running advancement queries, etc.).                          │
-  │                                                               │
-  │  Log-file watching is done by remembering the last byte       │
-  │  offset so we only read *new* lines on each poll tick.        │
-  └──────────────────────────────────────────────────────────────┘
+  ✅  Mod handles  ->  player join / leave messages
+  ✅  Mod handles  ->  chat relay (MC <-> Discord)
+  ✅  Mod handles  ->  advancements / death messages
+  ✅  Mod handles  ->  server start / stop announcements
+
+This cog's background task is therefore simplified to:
+  • Detect server going online / offline (for !status embed accuracy)
+  • Maintain an internal player list so !players always works
+
+Commands:
+  !mcstatus   — Full server status embed (version, TPS, players, latency)
+  !tps        — Quick TPS readout via RCON
+  !players    — Current online player list
+  !rcon <cmd> — [Admin] Run any RCON command
 ═══════════════════════════════════════════════════════════════
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import re
 from typing import Optional
 
@@ -38,106 +33,69 @@ from mcstatus import JavaServer
 from mcrcon import MCRcon
 
 from config import (
+    ADMIN_ROLE_IDS,
     LOG_CHANNEL_ID,
-    MC_LOG_PATH,
     MC_POLL_INTERVAL,
     MC_SERVER_IP,
     MC_SERVER_PORT,
-    QUERY_PORT,
     RCON_PASSWORD,
     RCON_PORT,
-    ADMIN_ROLE_IDS,
 )
-from utils.embeds import (
-    error,
-    info,
-    mc_achievement,
-    mc_player_join,
-    mc_player_leave,
-    mc_server_status,
-    warning,
-)
+from utils.embeds import error, info, mc_server_status, warning
 
 log = logging.getLogger("bot.minecraft")
 
-# ── Regex patterns for log parsing ───────────────────────────────────────────
-#   These match vanilla Minecraft log lines.  Adjust if you run Paper/Spigot
-#   with different formatting.
-_RE_JOIN        = re.compile(r"\[.*?\] \[.*?INFO.*?\]: (\w+) joined the game")
-_RE_LEAVE       = re.compile(r"\[.*?\] \[.*?INFO.*?\]: (\w+) left the game")
-_RE_ADVANCEMENT = re.compile(
-    r"\[.*?\] \[.*?INFO.*?\]: (\w+) has made the advancement \[(.+?)\]"
-)
-
-# ── TPS parsing from /forge tps or Paper's /tps output ───────────────────────
+# ── TPS parsing (Paper / Forge / vanilla) ─────────────────────────────────────
 _RE_TPS   = re.compile(r"Mean TPS: ([\d.]+)")
-_RE_TPS_P = re.compile(r"§\w*(\d+\.\d+) TPS")   # Paper colour-coded output
+_RE_TPS_P = re.compile(r"§\w*(\d+\.\d+) TPS")
 
 
 def _parse_tps(raw: str) -> Optional[float]:
-    """Extract TPS from RCON response (vanilla/forge/paper)."""
     for pattern in (_RE_TPS, _RE_TPS_P):
         m = pattern.search(raw)
         if m:
             return float(m.group(1))
-    # Paper plain format: "TPS from last 1m, 5m, 15m: 20.0, 20.0, 20.0"
     m2 = re.search(r"TPS.*?:\s*([\d.]+)", raw)
     if m2:
         return float(m2.group(1))
     return None
 
 
-# ── Minecraft Cog ─────────────────────────────────────────────────────────────
-
 class Minecraft(commands.Cog):
-    """⛏️  Minecraft server monitoring and management commands."""
+    """Minecraft server monitoring and management commands."""
 
     def __init__(self, bot: commands.Bot) -> None:
-        self.bot           = bot
-        self._online_set:  set[str]  = set()   # players we KNOW are online
-        self._log_offset:  int       = 0        # byte offset into latest.log
-        self._server_up:   bool      = False    # last known server state
+        self.bot          = bot
+        self._online_set: set[str] = set()
+        self._server_up:  bool     = False
         self.monitor_task.change_interval(seconds=MC_POLL_INTERVAL)
         self.monitor_task.start()
 
     def cog_unload(self) -> None:
         self.monitor_task.cancel()
 
-    # ── Log channel helper ────────────────────────────────────────────────────
+    # ── Helpers ───────────────────────────────────────────────────────────────
 
     async def _get_log_channel(self) -> Optional[discord.TextChannel]:
-        channel = self.bot.get_channel(LOG_CHANNEL_ID)
-        if channel is None:
+        ch = self.bot.get_channel(LOG_CHANNEL_ID)
+        if ch is None:
             log.warning("Log channel %d not found — check LOG_CHANNEL_ID in config.py", LOG_CHANNEL_ID)
-        return channel
-
-    # ── RCON helper ───────────────────────────────────────────────────────────
+        return ch
 
     def _rcon_command(self, command: str) -> str:
-        """Execute an RCON command and return the raw response."""
         with MCRcon(MC_SERVER_IP, RCON_PASSWORD, port=RCON_PORT) as rcon:
             return rcon.command(command)
 
-    # ── mcstatus helper ───────────────────────────────────────────────────────
-
     def _query_server(self):
-        """
-        Returns (status_obj, latency_ms) or (None, None) on failure.
-        mcstatus supports both the Server List Ping protocol and the
-        Query protocol.  We try Query first (more info), then fall back
-        to regular ping.
-        """
         try:
             server = JavaServer.lookup(f"{MC_SERVER_IP}:{MC_SERVER_PORT}")
-            # Try full Query (requires enable-query=true in server.properties)
             try:
                 status  = server.query()
                 latency = server.ping()
                 return status, latency, "query"
             except Exception:
                 status  = server.status()
-                latency = status.latency
-                return status, latency, "status"
+                return status, status.latency, "status"
         except Exception as exc:
             log.debug("MC server unreachable: %s", exc)
             return None, None, None
@@ -147,24 +105,27 @@ class Minecraft(commands.Cog):
     @tasks.loop(seconds=MC_POLL_INTERVAL)
     async def monitor_task(self) -> None:
         """
-        Polls the Minecraft server every MC_POLL_INTERVAL seconds.
-        Checks for:
-          1. Server going online / offline
-          2. New players joining
-          3. Players leaving
-          4. Advancement announcements (log parsing + RCON fallback)
+        Polls the MC server every MC_POLL_INTERVAL seconds.
+
+        Responsibilities (post Discord Integration mod):
+          • Post to LOG_CHANNEL when the server goes offline or comes back online
+            as a safety net (the mod also does this, but may miss edge cases).
+          • Keep self._online_set up to date so !players is always accurate.
+
+        NOT handled here (mod owns these now):
+          • Player join / leave embeds
+          • Advancement / death announcements
+          • Chat relay
         """
         channel = await self._get_log_channel()
-
-        # ── 1. Query the server ──────────────────────────────────────────────
         mc_status, latency, mode = self._query_server()
 
         if mc_status is None:
             if self._server_up and channel:
                 await channel.send(
                     embed=discord.Embed(
-                        title="🔴  Minecraft Server Offline",
-                        description="The server appears to have gone offline.",
+                        title="Server Offline",
+                        description="The Minecraft server appears to be offline.",
                         color=0xE74C3C,
                     )
                 )
@@ -172,92 +133,26 @@ class Minecraft(commands.Cog):
             self._online_set.clear()
             return
 
-        # Server is up
         if not self._server_up and channel:
             await channel.send(
                 embed=discord.Embed(
-                    title="🟢  Minecraft Server Online",
-                    description="The server is back online!",
+                    title="Server Online",
+                    description="The Minecraft server is back online!",
                     color=0x2ECC71,
                 )
             )
         self._server_up = True
 
-        # ── 2. Resolve current player list ───────────────────────────────────
+        # Refresh internal player list for !players command
         if mode == "query":
-            current_players: set[str] = set(mc_status.players.names)
-            max_players: int = mc_status.players.max
+            self._online_set = set(mc_status.players.names)
         else:
-            # Regular status has a sample list (may be incomplete on large servers)
             sample = mc_status.players.sample or []
-            current_players = {p.name for p in sample}
-            max_players     = mc_status.players.max
-
-        # ── 3. Detect joins & leaves ─────────────────────────────────────────
-        joined = current_players - self._online_set
-        left   = self._online_set - current_players
-
-        if channel:
-            for player in joined:
-                log.info("MC JOIN: %s", player)
-                await channel.send(
-                    embed=mc_player_join(player, len(current_players), max_players)
-                )
-
-            for player in left:
-                log.info("MC LEAVE: %s", player)
-                await channel.send(
-                    embed=mc_player_leave(player, len(current_players), max_players)
-                )
-
-        self._online_set = current_players
-
-        # ── 4. Detect achievements (advancements) ────────────────────────────
-        if MC_LOG_PATH and os.path.isfile(MC_LOG_PATH):
-            await self._check_log_for_advancements(channel)
-        else:
-            # Log path not configured — skip advancement detection
-            # You can implement RCON-based achievement scanning here if
-            # your server exposes advancement data via a plugin/command
-            pass
+            self._online_set = {p.name for p in sample}
 
     @monitor_task.before_loop
     async def before_monitor(self) -> None:
         await self.bot.wait_until_ready()
-
-    # ── Log-file advancement scanner ─────────────────────────────────────────
-
-    async def _check_log_for_advancements(
-        self, channel: Optional[discord.TextChannel]
-    ) -> None:
-        """
-        Read only the *new* portion of latest.log since our last check.
-        Emits Discord embeds for every advancement line found.
-        """
-        try:
-            file_size = os.path.getsize(MC_LOG_PATH)
-
-            # If the log was rotated (file shrank), reset offset
-            if file_size < self._log_offset:
-                self._log_offset = 0
-
-            if file_size == self._log_offset:
-                return  # nothing new
-
-            with open(MC_LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
-                f.seek(self._log_offset)
-                new_lines = f.readlines()
-                self._log_offset = f.tell()
-
-            for line in new_lines:
-                m = _RE_ADVANCEMENT.search(line)
-                if m and channel:
-                    player, achievement = m.group(1), m.group(2)
-                    log.info("MC ACHIEVEMENT: %s — %s", player, achievement)
-                    await channel.send(embed=mc_achievement(player, achievement))
-
-        except OSError as exc:
-            log.warning("Could not read MC log: %s", exc)
 
     # ── Commands ──────────────────────────────────────────────────────────────
 
@@ -277,7 +172,6 @@ class Minecraft(commands.Cog):
             )
             return
 
-        # Resolve fields depending on query vs status protocol
         if mode == "query":
             player_names = mc.players.names
             player_count = len(player_names)
@@ -292,20 +186,16 @@ class Minecraft(commands.Cog):
             version      = mc.version.name
             motd         = str(mc.motd) if mc.motd else ""
 
-        # Attempt to grab TPS via RCON
         tps: Optional[float] = None
         try:
-            raw_tps = self._rcon_command("tps")          # Paper/Spigot
-            if not raw_tps:
-                raw_tps = self._rcon_command("forge tps") # Forge
+            raw_tps = self._rcon_command("tps") or self._rcon_command("forge tps")
             tps = _parse_tps(raw_tps)
         except Exception:
-            pass  # RCON not available — TPS field will be hidden
+            pass
 
         await ctx.send(
             embed=mc_server_status(
-                ip=MC_SERVER_IP,
-                port=MC_SERVER_PORT,
+                ip=MC_SERVER_IP, port=MC_SERVER_PORT,
                 online=True,
                 player_count=player_count,
                 max_players=max_players,
@@ -317,14 +207,11 @@ class Minecraft(commands.Cog):
             )
         )
 
-    # ------------------------------------------------------------------
     @commands.command(name="tps")
     async def tps_cmd(self, ctx: commands.Context) -> None:
         """Show the server's current TPS via RCON."""
         try:
-            raw = self._rcon_command("tps")
-            if not raw:
-                raw = self._rcon_command("forge tps")
+            raw = self._rcon_command("tps") or self._rcon_command("forge tps")
             tps = _parse_tps(raw)
         except Exception as exc:
             await ctx.send(embed=error("RCON Error", str(exc)[:200]))
@@ -344,7 +231,6 @@ class Minecraft(commands.Cog):
         embed.add_field(name="Health", value="Good" if tps >= 18 else "Degraded" if tps >= 12 else "Poor")
         await ctx.send(embed=embed)
 
-    # ------------------------------------------------------------------
     @commands.command(name="players", aliases=["online"])
     async def players_cmd(self, ctx: commands.Context) -> None:
         """Show who's currently online on the Minecraft server."""
@@ -353,13 +239,12 @@ class Minecraft(commands.Cog):
             return
         names = ", ".join(f"`{p}`" for p in sorted(self._online_set))
         embed = discord.Embed(
-            title=f"👥  Online Players ({len(self._online_set)})",
+            title=f"Online Players ({len(self._online_set)})",
             description=names,
             color=0x5B8C3E,
         )
         await ctx.send(embed=embed)
 
-    # ------------------------------------------------------------------
     @commands.command(name="rcon")
     @commands.has_any_role(*ADMIN_ROLE_IDS)
     async def rcon_cmd(self, ctx: commands.Context, *, command: str) -> None:
@@ -371,14 +256,12 @@ class Minecraft(commands.Cog):
             return
 
         embed = discord.Embed(
-            title="🖥️  RCON Response",
+            title="RCON Response",
             description=f"**Command:** `{command}`\n**Response:**\n```{response[:900] or '(no output)'}```",
             color=0x2C3E50,
         )
         await ctx.send(embed=embed)
 
-
-# ── Setup ─────────────────────────────────────────────────────────────────────
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(Minecraft(bot))
