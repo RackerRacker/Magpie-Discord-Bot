@@ -76,7 +76,7 @@ INTENTS_CONFIG: dict = {
 #   for server health polling and mcrcon for admin commands.
 
 # ◀ EDIT ▶
-MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "YOUR_MC_SERVER_IP_HERE")
+MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "192.168.0.51")
 MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "25565"))
 QUERY_PORT: int     = int(os.getenv("QUERY_PORT",    "25565"))
 RCON_PORT: int      = int(os.getenv("RCON_PORT",     "25575"))
