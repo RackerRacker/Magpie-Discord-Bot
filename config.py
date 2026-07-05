@@ -76,8 +76,8 @@ INTENTS_CONFIG: dict = {
 
 # ◀ EDIT ▶
 MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "192.168.0.51")
-MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "25565"))
-QUERY_PORT: int     = int(os.getenv("QUERY_PORT",    "25565"))
+MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "23232"))
+QUERY_PORT: int     = int(os.getenv("QUERY_PORT",    "23232"))
 RCON_PORT: int      = int(os.getenv("RCON_PORT",     "25575"))
 
 # ◀ EDIT ▶  This MUST match rcon.password in server.properties
