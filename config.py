@@ -9,8 +9,7 @@
 """
 
 import os
-from dotenv import load_dotenv           # pip install python-dotenv
-
+from dotenv import load_dotenv           
 # Load a .env file if one exists (optional but recommended)
 load_dotenv()
 
