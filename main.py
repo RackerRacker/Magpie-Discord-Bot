@@ -96,9 +96,11 @@ class MCDiscordBot(commands.Bot):
 
     # ------------------------------------------------------------------
     async def on_ready(self) -> None:
+        guild_count = len(self.guilds)
+
         log.info("━" * 50)
         log.info("🤖  Logged in as %s (ID: %s)", self.user, self.user.id)
-        log.info("📡  Connected to %d guild(s)", len(self.guilds))
+        log.info("📡  Connected to %d guild(s)", guild_count)
         log.info("━" * 50)
 
         await self.change_presence(
