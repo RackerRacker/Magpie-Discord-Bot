@@ -18,7 +18,7 @@ load_dotenv()
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ◀ EDIT ▶  Paste your Discord bot token from https://discord.com/developers
-DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "MTI0NDA5MTM4NTc0NjAzNDc4OA.Ghx9tj.f93i7YTXvUWuwIe3zWmICZZIe9PRLMiIzgINj4")
+DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "MTI0NDA5MTM4NTc0NjAzNDc4OA.GTgUbn.GScNG4DzQZ068_U0qQnaCvsfX7bcJGrYkUSs9k")
 
 # ◀ EDIT ▶  The character(s) that prefix every command (e.g. "!", "?", "mc!")
 COMMAND_PREFIX: str = "!"

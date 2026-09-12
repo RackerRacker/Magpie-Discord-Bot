@@ -18,6 +18,7 @@ from config import (
     LOG_CHANNEL_ID,
     INTENTS_CONFIG,
 )
+from music.cog import MusicControls
 
 # ─── Logging Setup ────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -73,6 +74,25 @@ class MCDiscordBot(commands.Bot):
                 log.info("✅  Loaded cog: %s", cog)
             except Exception as exc:
                 log.error("❌  Failed to load cog %s: %s", cog, exc)
+
+        # Register the persistent music player view so its buttons keep
+        # responding after a bot restart (custom_ids make interactions
+        # dispatch to the right callback without needing the original
+        # message object). One instance serves every guild — see the
+        # MusicControls docstring in music/cog.py.
+        music_cog = self.get_cog("Music")
+        if music_cog:
+            self.add_view(MusicControls(music_cog))
+            log.info("✅  Registered persistent music player view")
+
+        # Push the new "Queue this" context menu command (and any other
+        # app commands) to Discord. Safe to call on every startup —
+        # Discord no-ops if nothing changed.
+        try:
+            synced = await self.tree.sync()
+            log.info("✅  Synced %d application command(s)", len(synced))
+        except Exception as exc:
+            log.error("❌  Failed to sync application commands: %s", exc)
 
     # ------------------------------------------------------------------
     async def on_ready(self) -> None:

@@ -1,0 +1,14 @@
+FROM python:3.11.4
+
+WORKDIR /app
+
+# Installs FFmpeg, which is required for Discord bots that handle music streaming
+RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+# Change 'main.py' if your main script is named differently
+CMD ["python", "main.py"]
