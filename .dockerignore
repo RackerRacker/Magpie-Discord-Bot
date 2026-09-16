@@ -1,0 +1,31 @@
+# Build context exclusions for `docker build -f dockerFile.txt .`
+#
+# NOTE: .env is deliberately NOT excluded. config.py calls load_dotenv() and
+# the Dockerfile passes no environment in, so the image needs the file to get
+# its tokens. If you'd rather keep secrets out of the image layers, add .env
+# here and run with:  docker run --env-file .env scooby
+
+# Local virtualenv — Windows binaries, ~137 MB, useless inside a Linux image
+venv/
+.venv/
+env/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+
+# Git metadata
+.git/
+.gitignore
+.gitattributes
+
+# Logs and caches
+bot.log
+*.log
+.cache
+
+# Docs and build files not needed at runtime
+README.md
+dockerFile.txt
