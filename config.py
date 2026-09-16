@@ -177,7 +177,7 @@ SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
 ANNOUNCE_ENABLED: bool = os.getenv("ANNOUNCE_ENABLED", "true").lower() != "false"
 
 # ◀ EDIT ▶  Channel the daily announcement is posted to. 0 disables the post.
-ANNOUNCE_CHANNEL_ID: int = int(os.getenv("ANNOUNCE_CHANNEL_ID", "0"))
+ANNOUNCE_CHANNEL_ID: int = int(os.getenv("ANNOUNCE_CHANNEL_ID", "1501851942169874432"))
 
 # ◀ EDIT ▶  Local time of day to post, in ANNOUNCE_TIMEZONE (24-hour clock)
 ANNOUNCE_HOUR: int   = int(os.getenv("ANNOUNCE_HOUR", "7"))
