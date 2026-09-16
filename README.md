@@ -162,7 +162,8 @@ python main.py
 |--------|---------|--------------------|
 | YouTube playlist | `!playlist https://youtube.com/playlist?list=PL…` | No |
 | SoundCloud set, and anything else yt-dlp can enumerate | `!playlist https://soundcloud.com/user/sets/chill` | No |
-| Spotify playlist / album / track | `!playlist https://open.spotify.com/playlist/37i9…` | Yes — see below |
+| Spotify **album** or **track** | `!playlist https://open.spotify.com/album/4m28…` | Yes — see below |
+| Spotify **playlist** | — | Blocked by Spotify — see below |
 
 Notes:
 
@@ -177,9 +178,20 @@ Notes:
 * Unavailable tracks (private, deleted, region-locked) are announced and
   skipped rather than stopping the queue.
 
-**Spotify setup** — Spotify does not allow bots to stream its audio, so the
-bot only reads the track list from the Spotify API and plays each song from
-YouTube. To enable it:
+**What works on Spotify.** Spotify does not allow bots to stream its audio, so
+the bot only reads the track list from the Spotify API and plays each song from
+YouTube. Album and track links work. **Playlist links do not**: Spotify's API
+refuses to serve playlist contents to an app using client-credentials auth
+(`401 Valid user authentication required`), and its own editorial playlists —
+the `37i9…` ones like *Today's Top Hits* — return `404` to apps outright. The
+bot reports this in plain language rather than leaking an HTTP error.
+
+To get Spotify playlists working you would need to apply for **extended quota
+mode** on the Spotify dashboard, or move to user-authorised OAuth, where every
+listener signs in with their own Spotify account. Until then, paste the
+playlist's YouTube equivalent — YouTube playlists have no such restriction.
+
+**Spotify setup** — to enable album and track links:
 
 1. `pip install spotipy`
 2. Create a free app at <https://developer.spotify.com/dashboard> (no
@@ -193,6 +205,9 @@ SPOTIFY_CLIENT_SECRET=your_client_secret
 
 Leave them blank and Spotify links simply report that they're not configured;
 everything else keeps working.
+
+> Verified against a live app: album and track links expand and play; playlist
+> links return the restriction message above.
 
 ---
 

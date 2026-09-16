@@ -151,6 +151,10 @@ VOICE_TIMEOUT: int = 300
 PLAYLIST_MAX_TRACKS: int = 100
 
 # ◀ EDIT ▶  Spotify app credentials (leave blank to disable Spotify links)
+#   Note: Spotify serves album and track contents to client-credentials apps,
+#   but refuses playlist contents (401) and blocks its editorial playlists
+#   (404). Playlist links need extended quota mode or user OAuth; YouTube
+#   playlists have no such limit. See the README.
 SPOTIFY_CLIENT_ID: str     = os.getenv("SPOTIFY_CLIENT_ID", "")
 SPOTIFY_CLIENT_SECRET: str = os.getenv("SPOTIFY_CLIENT_SECRET", "")
 

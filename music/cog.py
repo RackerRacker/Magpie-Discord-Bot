@@ -70,10 +70,12 @@ from config import (
 
 try:                                     # Optional — only needed for Spotify links
     import spotipy
+    from spotipy.cache_handler import MemoryCacheHandler
     from spotipy.oauth2 import SpotifyClientCredentials
 except ImportError:                      # pragma: no cover - optional dependency
     spotipy = None
     SpotifyClientCredentials = None
+    MemoryCacheHandler = None
 from utils.embeds import error, info, music_now_playing, music_queued, success, warning
 
 log = logging.getLogger("bot.music")
@@ -141,6 +143,10 @@ def _get_spotify() -> "Optional[spotipy.Spotify]":
         client_credentials_manager=SpotifyClientCredentials(
             client_id=SPOTIFY_CLIENT_ID,
             client_secret=SPOTIFY_CLIENT_SECRET,
+            # Keep the access token in memory. By default spotipy writes it to
+            # a .cache file in the working directory, which is a bearer token
+            # sitting in the repo root (and baked into the Docker image).
+            cache_handler=MemoryCacheHandler(),
         ),
         requests_timeout=10,
     )
@@ -371,7 +377,25 @@ async def _extract_spotify(
                 page = client.next(page)
         return name, items[:limit]
 
-    name, raw_items = await loop.run_in_executor(None, _do_fetch)
+    try:
+        name, raw_items = await loop.run_in_executor(None, _do_fetch)
+    except Exception as exc:
+        # spotipy raises SpotifyException, but it's an optional import here,
+        # so identify the failure by its http_status attribute instead.
+        status = getattr(exc, "http_status", None)
+        if status in (401, 403):
+            raise RuntimeError(
+                "Spotify won't share this playlist's track list with the bot — its API "
+                "restricts playlist contents to apps with extended access. Album and "
+                "track links work, and YouTube playlists work fully."
+            ) from exc
+        if status == 404:
+            raise RuntimeError(
+                "Spotify won't share that playlist — its own editorial playlists (the "
+                "`37i9…` ones) are off-limits to apps. Try an album link, or the same "
+                "playlist on YouTube."
+            ) from exc
+        raise
 
     tracks: list[Track] = []
     for item in raw_items:
