@@ -3,6 +3,8 @@ cogs/music.py  —  Music Cog
 ═══════════════════════════════════════════════════════════════
 Features:
   • !play <url|search>  — Add a song to the queue (YouTube via yt-dlp)
+  • !playlist <url>     — Queue a whole playlist/album (YouTube or Spotify)
+  • !shuffle            — Shuffle the pending queue
   • !skip               — Skip the current song
   • !stop               — Stop playback and clear the queue
   • !pause / !resume    — Pause/resume playback
@@ -11,7 +13,8 @@ Features:
   • !nowplaying         — Show the currently playing track
   • !leave              — Disconnect the bot from voice
   • Button-based player — Persistent controls on the Now Playing message
-    (pause/resume, skip, loop, stop, view queue, add a song via modal)
+    (pause/resume, skip, loop, stop, view queue, shuffle, add a song or
+    playlist via modal)
   • "Queue this" context menu — Right-click any message to queue a link in it
 
 Design notes:
@@ -22,6 +25,14 @@ Design notes:
     surface can stay almost identical.
   • Auto-cleanup deletes command invocation messages after CLEANUP_DELAY
     seconds (configurable in config.py).
+  • Playlists are queued *lazily*: only the track title/duration is read
+    up front, and the stream URL is resolved right before the track
+    plays (with the next one prefetched during playback). Resolving 100
+    stream URLs eagerly would take minutes and most of them would expire
+    before the queue reached them.
+  • Spotify never streams its own audio — the API is only used to read a
+    playlist's track list, and each track is then matched on YouTube.
+    Without SPOTIFY_CLIENT_ID/SECRET the rest of the cog works fine.
   • The MusicControls view is registered once as a persistent view
     (see main.py's setup_hook) so buttons keep working across bot
     restarts. Because of that, its callbacks read interaction.guild_id
@@ -33,10 +44,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 from collections import deque
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Optional
+from urllib.parse import parse_qs, urlparse
 
 import discord
 import yt_dlp
@@ -46,9 +60,20 @@ from discord.ext import commands
 from config import (
     CLEANUP_DELAY,
     DEFAULT_VOLUME,
+    PLAYLIST_MAX_TRACKS,
     QUEUE_MAX_SIZE,
+    SPOTIFY_CLIENT_ID,
+    SPOTIFY_CLIENT_SECRET,
+    SPOTIFY_ENABLED,
     VOICE_TIMEOUT,
 )
+
+try:                                     # Optional — only needed for Spotify links
+    import spotipy
+    from spotipy.oauth2 import SpotifyClientCredentials
+except ImportError:                      # pragma: no cover - optional dependency
+    spotipy = None
+    SpotifyClientCredentials = None
 from utils.embeds import error, info, music_now_playing, music_queued, success, warning
 
 log = logging.getLogger("bot.music")
@@ -76,22 +101,76 @@ FFMPEG_OPTIONS: dict = {
 
 ytdl = yt_dlp.YoutubeDL(YTDL_FORMAT_OPTIONS)
 
+# Playlist enumeration uses a second option set: playlists are allowed, and
+# "extract_flat" makes yt-dlp list entries without hitting every video page
+# (a 100-track playlist resolves in about a second instead of minutes).
+YTDL_PLAYLIST_OPTIONS: dict = {
+    **YTDL_FORMAT_OPTIONS,
+    "noplaylist":   False,
+    "extract_flat": "in_playlist",
+    "ignoreerrors": True,             # skip private/deleted entries instead of failing
+    "playlistend":  PLAYLIST_MAX_TRACKS,
+}
+
 # Crude URL matcher used by the "Queue this" context menu command to pull a
 # link out of an arbitrary message.
 _URL_RE = re.compile(r"https?://\S+")
+
+# open.spotify.com/playlist/<id>, /album/<id>, /track/<id> (with optional
+# /intl-xx/ locale segment) as well as the spotify:playlist:<id> URI form.
+_SPOTIFY_RE = re.compile(
+    r"(?:https?://open\.spotify\.com/(?:intl-[\w-]+/)?|spotify:)"
+    r"(playlist|album|track)[/:]([A-Za-z0-9]+)"
+)
+
+_spotify_client: "Optional[spotipy.Spotify]" = None
+
+
+def _get_spotify() -> "Optional[spotipy.Spotify]":
+    """Lazily build the Spotify client, or return None if it's unavailable.
+
+    Client-credentials flow: app-level auth only, so it can read public
+    playlists/albums but never touches a user account.
+    """
+    global _spotify_client
+    if _spotify_client is not None:
+        return _spotify_client
+    if spotipy is None or not SPOTIFY_ENABLED:
+        return None
+    _spotify_client = spotipy.Spotify(
+        client_credentials_manager=SpotifyClientCredentials(
+            client_id=SPOTIFY_CLIENT_ID,
+            client_secret=SPOTIFY_CLIENT_SECRET,
+        ),
+        requests_timeout=10,
+    )
+    return _spotify_client
 
 
 # ── Data models ───────────────────────────────────────────────────────────────
 
 @dataclass
 class Track:
-    """Holds metadata for a single queued track."""
+    """Holds metadata for a single queued track.
+
+    Tracks queued from a playlist start out *unresolved*: `url` is empty
+    and `query` holds the search term or page URL to resolve later. See
+    `_resolve_track`.
+    """
     title:     str
-    url:       str                    # stream URL
+    url:       str                    # stream URL ("" until resolved)
     webpage:   str                    # original webpage URL
     duration:  str                    # human-readable (e.g. "3:45")
     thumbnail: str
     requester: discord.Member
+    query:     Optional[str] = None   # lookup term for unresolved tracks
+    # Guards against the prefetcher and the player resolving the same
+    # track at once when a song ends mid-prefetch.
+    _lock:     asyncio.Lock = field(default_factory=asyncio.Lock, repr=False, compare=False)
+
+    @property
+    def resolved(self) -> bool:
+        return bool(self.url)
 
 
 @dataclass
@@ -105,6 +184,9 @@ class GuildMusicState:
     now_playing_channel: Optional[discord.abc.Messageable] = None
     now_playing_message: Optional[discord.Message] = None
     _timeout_task:       Optional[asyncio.Task] = field(default=None, repr=False)
+    # Serialises _advance so two near-simultaneous !play commands can't
+    # both decide the player is idle and start a track each.
+    _advance_lock:       asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
 
 # ── Helper: resolve a URL or search term into a Track ────────────────────────
@@ -115,6 +197,18 @@ def _format_duration(seconds: Optional[int]) -> str:
     m, s = divmod(int(seconds), 60)
     h, m = divmod(m, 60)
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def _track_from_data(data: dict, query: str, requester: discord.Member) -> Track:
+    """Build a fully-resolved Track out of a yt-dlp info dict."""
+    return Track(
+        title=data.get("title", "Unknown"),
+        url=data.get("url") or data.get("formats", [{}])[0].get("url", ""),
+        webpage=data.get("webpage_url", query),
+        duration=_format_duration(data.get("duration")),
+        thumbnail=data.get("thumbnail", ""),
+        requester=requester,
+    )
 
 
 async def _extract_track(query: str, requester: discord.Member) -> Track:
@@ -130,25 +224,207 @@ async def _extract_track(query: str, requester: discord.Member) -> Track:
         return info_dict
 
     data = await loop.run_in_executor(None, _do_extract)
+    return _track_from_data(data, query, requester)
 
-    return Track(
-        title=data.get("title", "Unknown"),
-        url=data.get("url") or data.get("formats", [{}])[0].get("url", ""),
-        webpage=data.get("webpage_url", query),
-        duration=_format_duration(data.get("duration")),
-        thumbnail=data.get("thumbnail", ""),
-        requester=requester,
-    )
+
+async def _resolve_track(track: Track) -> None:
+    """Fill in the stream URL of a lazily-queued playlist track, in place.
+
+    Mutates rather than replaces the Track so the object already sitting
+    in the queue (or in state.current) stays valid.
+    """
+    async with track._lock:
+        if track.resolved or not track.query:
+            return
+        fresh = await _extract_track(track.query, track.requester)
+        track.url       = fresh.url
+        track.title     = fresh.title or track.title
+        track.webpage   = fresh.webpage
+        track.thumbnail = fresh.thumbnail or track.thumbnail
+        if fresh.duration != "Live / Unknown":
+            track.duration = fresh.duration
+        track.query = None
+
+
+# -- Playlist sources --------------------------------------------------------
+
+def _is_playlist_url(query: str) -> bool:
+    """True for links !play should expand into a whole playlist by itself.
+
+    A watch URL that merely *carries* a list (.../watch?v=X&list=Y) plays
+    just that video - that's what someone sharing a single song from a
+    playlist expects. `!playlist` forces the full list either way.
+    """
+    if not query.startswith("http"):
+        return False
+    if _SPOTIFY_RE.search(query):
+        return True
+    parsed = urlparse(query)
+    if "/playlist" in parsed.path or "/album/" in parsed.path or "/sets/" in parsed.path:
+        return True
+    params = parse_qs(parsed.query)
+    return "list" in params and "v" not in params
+
+
+async def _extract_playlist(
+    url: str, requester: discord.Member, limit: int
+) -> tuple[Optional[str], list[Track]]:
+    """Enumerate a yt-dlp-supported playlist into unresolved Tracks."""
+    loop = asyncio.get_event_loop()
+
+    def _do_extract():
+        options = {**YTDL_PLAYLIST_OPTIONS, "playlistend": limit}
+        with yt_dlp.YoutubeDL(options) as downloader:
+            return downloader.extract_info(url, download=False)
+
+    data = await loop.run_in_executor(None, _do_extract)
+    if not data:
+        raise RuntimeError("Couldn't read anything from that link.")
+
+    entries = [entry for entry in (data.get("entries") or []) if entry]
+    if not entries:                       # a plain video after all
+        return None, [_track_from_data(data, url, requester)]
+
+    tracks: list[Track] = []
+    for entry in entries[:limit]:
+        page = entry.get("url") or entry.get("webpage_url") or ""
+        if not page and entry.get("id"):
+            page = f"https://www.youtube.com/watch?v={entry['id']}"
+        if not page:
+            continue
+        tracks.append(
+            Track(
+                title=entry.get("title") or "Unknown",
+                url="",                   # resolved just before playback
+                webpage=page,
+                duration=_format_duration(entry.get("duration")),
+                thumbnail=entry.get("thumbnail") or "",
+                requester=requester,
+                query=page,
+            )
+        )
+
+    return data.get("title") or "Playlist", tracks
+
+
+def _spotify_track_fields(item: dict) -> tuple[str, str, Optional[int]]:
+    """(youtube search query, display title, duration in seconds)."""
+    name    = item.get("name") or "Unknown"
+    artists = ", ".join(a["name"] for a in item.get("artists") or [] if a.get("name"))
+    label   = f"{artists} - {name}" if artists else name
+    query   = f"{artists} {name}".strip() or name
+    ms      = item.get("duration_ms") or 0
+    return query, label, (ms // 1000) or None
+
+
+async def _extract_spotify(
+    url: str, requester: discord.Member, limit: int
+) -> tuple[Optional[str], list[Track]]:
+    """Read a Spotify playlist/album/track list and turn it into Tracks.
+
+    Spotify's own audio can't be streamed by a bot, so every entry is
+    queued as an unresolved YouTube search ("artist title") instead.
+    """
+    match = _SPOTIFY_RE.search(url)
+    if not match:
+        raise RuntimeError("That doesn't look like a Spotify link.")
+
+    client = _get_spotify()
+    if client is None:
+        if spotipy is None:
+            raise RuntimeError(
+                "Spotify support needs the `spotipy` package - run `pip install spotipy`."
+            )
+        raise RuntimeError(
+            "Spotify links aren't configured - set SPOTIFY_CLIENT_ID and "
+            "SPOTIFY_CLIENT_SECRET (free, from developer.spotify.com/dashboard)."
+        )
+
+    kind, spotify_id = match.group(1), match.group(2)
+    loop = asyncio.get_event_loop()
+
+    def _do_fetch() -> tuple[Optional[str], list[dict]]:
+        if kind == "track":
+            return None, [client.track(spotify_id)]
+
+        items: list[dict] = []
+        if kind == "playlist":
+            name = client.playlist(spotify_id, fields="name").get("name") or "Spotify playlist"
+            page = client.playlist_items(
+                spotify_id, limit=min(100, limit), additional_types=("track",)
+            )
+            while page:
+                for row in page.get("items") or []:
+                    entry = row.get("track")
+                    if entry and entry.get("type") == "track":
+                        items.append(entry)
+                if len(items) >= limit or not page.get("next"):
+                    break
+                page = client.next(page)
+        else:                                    # album
+            name = client.album(spotify_id).get("name") or "Spotify album"
+            page = client.album_tracks(spotify_id, limit=min(50, limit))
+            while page:
+                items.extend(row for row in (page.get("items") or []) if row)
+                if len(items) >= limit or not page.get("next"):
+                    break
+                page = client.next(page)
+        return name, items[:limit]
+
+    name, raw_items = await loop.run_in_executor(None, _do_fetch)
+
+    tracks: list[Track] = []
+    for item in raw_items:
+        if not item:
+            continue
+        query, label, seconds = _spotify_track_fields(item)
+        tracks.append(
+            Track(
+                title=label,
+                url="",
+                webpage=(item.get("external_urls") or {}).get("spotify", url),
+                duration=_format_duration(seconds),
+                thumbnail="",
+                requester=requester,
+                query=query,
+            )
+        )
+
+    if not tracks:
+        raise RuntimeError("That Spotify link has no playable tracks.")
+    return name, tracks
+
+
+async def _collect_tracks(
+    query: str,
+    requester: discord.Member,
+    *,
+    force_playlist: bool = False,
+    limit: int = PLAYLIST_MAX_TRACKS,
+) -> tuple[Optional[str], list[Track]]:
+    """Resolve any user input into (playlist name or None, tracks).
+
+    The name is None for a single song, which is how callers choose
+    between the "queued" and the "added N tracks" response.
+    """
+    if _SPOTIFY_RE.search(query):
+        return await _extract_spotify(query, requester, limit)
+    if force_playlist or _is_playlist_url(query):
+        return await _extract_playlist(query, requester, limit)
+    return None, [await _extract_track(query, requester)]
 
 
 # ── Button-based player controls ──────────────────────────────────────────────
 
 class AddSongModal(discord.ui.Modal, title="Add a song"):
     """Modal opened by the ➕ button so people can queue a song without
-    leaving the voice channel or typing a command."""
+    leaving the voice channel or typing a command.
+
+    A playlist or album link pasted here is expanded the same way
+    !play would expand it."""
 
     query: discord.ui.TextInput = discord.ui.TextInput(
-        label="Song name or URL",
+        label="Song, playlist or album URL",
         placeholder="Never gonna give you up",
         max_length=200,
     )
@@ -184,22 +460,35 @@ class AddSongModal(discord.ui.Modal, title="Add a song"):
             return
 
         try:
-            track = await _extract_track(str(self.query), member)
+            name, tracks = await _collect_tracks(str(self.query), member)
         except Exception as exc:
-            log.error("yt-dlp extraction failed (modal): %s", exc)
+            log.error("extraction failed (modal): %s", exc)
             await interaction.followup.send(f"Couldn't find that: {str(exc)[:150]}", ephemeral=True)
             return
 
-        if state.voice_client.is_playing() or state.current:
-            state.queue.append(track)
-            await interaction.followup.send(
-                f"Queued **{track.title}** (position #{len(state.queue)}).", ephemeral=True
+        if not tracks:
+            await interaction.followup.send("Nothing playable in that link.", ephemeral=True)
+            return
+
+        was_idle = not state.current and not state.voice_client.is_playing()
+        state.now_playing_channel = state.now_playing_channel or interaction.channel
+        added, dropped = self.cog._enqueue(state, tracks)
+
+        if name is None:
+            reply = (
+                f"Now playing **{tracks[0].title}**."
+                if was_idle
+                else f"Queued **{tracks[0].title}** (position #{len(state.queue)})."
             )
         else:
-            state.current = track
-            state.now_playing_channel = interaction.channel
-            self.cog._start_stream(guild_id)
-            await interaction.followup.send(f"Now playing **{track.title}**.", ephemeral=True)
+            reply = f"Queued **{added}** track{'s' if added != 1 else ''} from **{name}**."
+            if dropped:
+                reply += f" ({dropped} didn't fit.)"
+
+        if was_idle:
+            await self.cog._advance(guild_id)
+
+        await interaction.followup.send(reply, ephemeral=True)
 
 
 class MusicControls(discord.ui.View):
@@ -299,7 +588,13 @@ class MusicControls(discord.ui.View):
         if not state.queue:
             await interaction.response.send_message("Queue is empty.", ephemeral=True, delete_after=5)
             return
-        lines = [f"`{i}.` {t.title} — {t.requester.mention}" for i, t in enumerate(state.queue[:10], 1)]
+        # deque doesn't support slicing, hence islice.
+        lines = [
+            f"`{i}.` {t.title} — {t.requester.mention}"
+            for i, t in enumerate(islice(state.queue, 10), 1)
+        ]
+        if len(state.queue) > 10:
+            lines.append(f"… and {len(state.queue) - 10} more")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     # ── Row 1 — add songs ─────────────────────────────────────────────────────
@@ -307,6 +602,25 @@ class MusicControls(discord.ui.View):
     @discord.ui.button(emoji="➕", label="Add song", style=discord.ButtonStyle.secondary, custom_id="music:add", row=1)
     async def add_btn(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(AddSongModal(self.cog))
+
+    @discord.ui.button(emoji="🔀", label="Shuffle", style=discord.ButtonStyle.secondary, custom_id="music:shuffle", row=1)
+    async def shuffle_btn(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if not await self._guard(interaction):
+            return
+        state = await self._state(interaction)
+        if len(state.queue) < 2:
+            await interaction.response.send_message(
+                "Not enough tracks queued to shuffle.", ephemeral=True, delete_after=5
+            )
+            return
+        pending = list(state.queue)
+        random.shuffle(pending)
+        state.queue.clear()
+        state.queue.extend(pending)
+        self.cog._prefetch_next(interaction.guild_id)
+        await interaction.response.send_message(
+            f"🔀 Shuffled **{len(pending)}** tracks.", ephemeral=True, delete_after=5
+        )
 
 
 # ── Cog ───────────────────────────────────────────────────────────────────────
@@ -335,18 +649,78 @@ class Music(commands.Cog):
     # ── Playback core ─────────────────────────────────────────────────────────
 
     def _play_next(self, guild_id: int) -> None:
-        """Called as an after-play callback; runs in the event loop thread."""
+        """Called as an after-play callback; runs in the voice thread.
+
+        Playlist tracks may still need their stream URL looked up, which
+        is async, so the actual work happens in `_advance` on the bot's
+        event loop.
+        """
         state = self._get_state(guild_id)
         if state.is_looping and state.current:
             state.queue.appendleft(state.current)
-        if state.queue:
-            state.current = state.queue.popleft()
-            self._start_stream(guild_id)
-        else:
+        asyncio.run_coroutine_threadsafe(self._advance(guild_id), self.bot.loop)
+
+    async def _advance(self, guild_id: int) -> None:
+        """Pop the next playable track, resolving it first if needed."""
+        state = self._get_state(guild_id)
+
+        async with state._advance_lock:
+            # Resolving a track awaits, so another caller may have started
+            # playback while this one was waiting for the lock.
+            if state.voice_client and state.voice_client.is_playing():
+                return
+
+            while state.queue:
+                track = state.queue.popleft()
+                try:
+                    await _resolve_track(track)
+                except Exception as exc:
+                    log.error("Could not resolve '%s': %s", track.title, exc)
+
+                if not track.resolved:
+                    # Dead link / region-locked / removed video: tell the
+                    # channel once and move on rather than killing the queue.
+                    if state.now_playing_channel:
+                        await state.now_playing_channel.send(
+                            embed=warning("Skipped", f"Couldn't play **{track.title}**."),
+                            delete_after=15,
+                        )
+                    continue
+
+                state.current = track
+                self._start_stream(guild_id)
+                self._prefetch_next(guild_id)
+                return
+
             state.current = None
-            asyncio.run_coroutine_threadsafe(
-                self._schedule_timeout(guild_id), self.bot.loop
-            )
+            await self._schedule_timeout(guild_id)
+
+    def _prefetch_next(self, guild_id: int) -> None:
+        """Resolve the upcoming track while the current one plays.
+
+        Without this there's a second or two of silence between every
+        playlist track while yt-dlp looks the next one up.
+        """
+        state = self._get_state(guild_id)
+        if not state.queue or state.queue[0].resolved:
+            return
+
+        upcoming = state.queue[0]
+
+        async def _run() -> None:
+            try:
+                await _resolve_track(upcoming)
+            except Exception as exc:
+                # _advance retries and reports; a failed prefetch is free to ignore.
+                log.warning("Prefetch failed for '%s': %s", upcoming.title, exc)
+
+        asyncio.create_task(_run())
+
+    def _enqueue(self, state: GuildMusicState, tracks: list[Track]) -> tuple[int, int]:
+        """Append tracks up to QUEUE_MAX_SIZE. Returns (added, dropped)."""
+        space = max(0, QUEUE_MAX_SIZE - len(state.queue))
+        state.queue.extend(tracks[:space])
+        return min(space, len(tracks)), max(0, len(tracks) - space)
 
     def _start_stream(self, guild_id: int) -> None:
         state = self._get_state(guild_id)
@@ -441,9 +815,15 @@ class Music(commands.Cog):
 
     # ── Commands ──────────────────────────────────────────────────────────────
 
-    @commands.command(name="play", aliases=["p"])
-    async def play(self, ctx: commands.Context, *, query: str) -> None:
-        """Play a song or add it to the queue.  Usage: !play <URL or search terms>"""
+    async def _queue_query(
+        self, ctx: commands.Context, query: str, *, force_playlist: bool
+    ) -> None:
+        """Shared body of !play and !playlist.
+
+        Everything is pushed onto the queue and playback is kicked off
+        through _advance, so a playlist's first track takes the same
+        lazy-resolution path as the rest of it.
+        """
         if not await self._ensure_voice(ctx):
             return
 
@@ -457,23 +837,89 @@ class Music(commands.Cog):
 
         async with ctx.typing():
             try:
-                track = await _extract_track(query, ctx.author)
+                name, tracks = await _collect_tracks(
+                    query, ctx.author, force_playlist=force_playlist
+                )
             except Exception as exc:
-                log.error("yt-dlp extraction failed: %s", exc)
+                log.error("Extraction failed for '%s': %s", query, exc)
                 msg = await ctx.send(embed=error("Extraction Failed", str(exc)[:200]))
                 self.bot.loop.create_task(self._autoclean(ctx.message, msg))
                 return
 
-        if state.voice_client.is_playing() or state.current:
-            state.queue.append(track)
+        if not tracks:
+            msg = await ctx.send(embed=warning("Nothing Found", "That link has no playable tracks."))
+            self.bot.loop.create_task(self._autoclean(ctx.message, msg))
+            return
+
+        was_idle = not state.current and not state.voice_client.is_playing()
+        added, dropped = self._enqueue(state, tracks)
+
+        if name is None:                       # single song
+            track = tracks[0]
+            if was_idle:
+                await self._advance(ctx.guild.id)   # posts the player message itself
+                self.bot.loop.create_task(self._autoclean(ctx.message))
+                return
             msg = await ctx.send(
                 embed=music_queued(track.title, track.webpage, len(state.queue), ctx.author)
             )
+        else:                                  # playlist / album
+            description = f"Added **{added}** track{'s' if added != 1 else ''} from **{name}**."
+            if dropped:
+                description += f"\n{dropped} didn't fit — queue holds {QUEUE_MAX_SIZE}."
+            preview = "\n".join(
+                f"`{i}.` {t.title}" for i, t in enumerate(tracks[:min(added, 5)], 1)
+            )
+            embed = success("Playlist Queued", description)
+            if preview:
+                if added > 5:
+                    preview += f"\n… and {added - 5} more"
+                embed.add_field(name="Up Next", value=preview[:1024], inline=False)
+            embed.set_footer(text=f"Requested by {ctx.author.display_name}")
+            msg = await ctx.send(embed=embed)
+            if was_idle:
+                await self._advance(ctx.guild.id)
+
+        self.bot.loop.create_task(self._autoclean(ctx.message, msg))
+
+    @commands.command(name="play", aliases=["p"])
+    async def play(self, ctx: commands.Context, *, query: str) -> None:
+        """Play a song or add it to the queue.  Usage: !play <URL or search terms>
+
+        A playlist/album link (YouTube, Spotify, SoundCloud set…) is
+        expanded automatically; a plain video link inside a playlist is
+        not — use !playlist for that.
+        """
+        await self._queue_query(ctx, query, force_playlist=False)
+
+    # ------------------------------------------------------------------
+    @commands.command(name="playlist", aliases=["pl", "album"])
+    async def playlist(self, ctx: commands.Context, *, url: str) -> None:
+        """Queue an entire playlist or album.  Usage: !playlist <URL>
+
+        Works with YouTube playlists, Spotify playlists/albums (matched
+        to YouTube audio) and anything else yt-dlp can enumerate.
+        """
+        await self._queue_query(ctx, url, force_playlist=True)
+
+    # ------------------------------------------------------------------
+    @commands.command(name="shuffle", aliases=["mix"])
+    async def shuffle(self, ctx: commands.Context) -> None:
+        """Shuffle the pending queue (the current song keeps playing)."""
+        state = self._get_state(ctx.guild.id)
+        if len(state.queue) < 2:
+            msg = await ctx.send(embed=warning("Nothing to Shuffle", "Queue too short."))
             self.bot.loop.create_task(self._autoclean(ctx.message, msg))
-        else:
-            state.current = track
-            self._start_stream(ctx.guild.id)   # posts the persistent player message itself
-            self.bot.loop.create_task(self._autoclean(ctx.message))
+            return
+
+        pending = list(state.queue)
+        random.shuffle(pending)
+        state.queue.clear()
+        state.queue.extend(pending)
+        self._prefetch_next(ctx.guild.id)
+
+        msg = await ctx.send(embed=success("Shuffled", f"Mixed up **{len(pending)}** tracks."))
+        self.bot.loop.create_task(self._autoclean(ctx.message, msg))
 
     # ------------------------------------------------------------------
     @commands.command(name="skip", aliases=["s", "next"])
@@ -659,22 +1105,35 @@ async def queue_this_message(interaction: discord.Interaction, message: discord.
             return
 
     try:
-        track = await _extract_track(query, interaction.user)
+        name, tracks = await _collect_tracks(query, interaction.user)
     except Exception as exc:
-        log.error("yt-dlp extraction failed (context menu): %s", exc)
+        log.error("extraction failed (context menu): %s", exc)
         await interaction.followup.send(f"Couldn't find that: {str(exc)[:150]}", ephemeral=True)
         return
 
-    if state.voice_client.is_playing() or state.current:
-        state.queue.append(track)
-        await interaction.followup.send(
-            f"Queued **{track.title}** (position #{len(state.queue)}).", ephemeral=True
+    if not tracks:
+        await interaction.followup.send("Nothing playable in that message.", ephemeral=True)
+        return
+
+    was_idle = not state.current and not state.voice_client.is_playing()
+    state.now_playing_channel = state.now_playing_channel or interaction.channel
+    added, dropped = music_cog._enqueue(state, tracks)
+
+    if name is None:
+        reply = (
+            f"Now playing **{tracks[0].title}**."
+            if was_idle
+            else f"Queued **{tracks[0].title}** (position #{len(state.queue)})."
         )
     else:
-        state.current = track
-        state.now_playing_channel = interaction.channel
-        music_cog._start_stream(guild_id)
-        await interaction.followup.send(f"Now playing **{track.title}**.", ephemeral=True)
+        reply = f"Queued **{added}** track{'s' if added != 1 else ''} from **{name}**."
+        if dropped:
+            reply += f" ({dropped} didn't fit.)"
+
+    if was_idle:
+        await music_cog._advance(guild_id)
+
+    await interaction.followup.send(reply, ephemeral=True)
 
 
 # ── Setup ────────────────────────────────────────────────────────────────────

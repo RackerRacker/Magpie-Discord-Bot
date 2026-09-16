@@ -135,6 +135,28 @@ DEFAULT_VOLUME: int = 50
 # Seconds of inactivity before the bot auto-disconnects from voice
 VOICE_TIMEOUT: int = 300
 
+# ── Playlists ─────────────────────────────────────────────────────────────────
+#
+#   !playlist <url>  queues a whole playlist/album at once.  Sources:
+#     • YouTube / SoundCloud / anything yt-dlp understands  — works out of
+#       the box, no credentials needed.
+#     • Spotify playlists, albums and tracks — Spotify does not allow
+#       streaming its audio, so the bot reads the *track list* from the
+#       Spotify API and then plays each song from YouTube.  That needs a
+#       free app registered at https://developer.spotify.com/dashboard
+#       (Client ID + Client Secret; no user login / redirect URI required).
+
+# Hard cap on how many tracks a single playlist may add to the queue.
+# QUEUE_MAX_SIZE still applies on top of this.
+PLAYLIST_MAX_TRACKS: int = 100
+
+# ◀ EDIT ▶  Spotify app credentials (leave blank to disable Spotify links)
+SPOTIFY_CLIENT_ID: str     = os.getenv("SPOTIFY_CLIENT_ID", "")
+SPOTIFY_CLIENT_SECRET: str = os.getenv("SPOTIFY_CLIENT_SECRET", "")
+
+# Derived — the music cog uses this to decide whether to accept Spotify URLs
+SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 3b.  AI SETTINGS

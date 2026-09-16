@@ -8,12 +8,6 @@ python-dotenv>=1.0.0
 yt-dlp>=2024.1.1           # YouTube / audio extraction
 PyNaCl>=1.5.0              # Voice encryption (also pulled in by discord.py[voice])
 
-# ── AI ────────────────────────────────────────────────────────────────────────
-# The bot talks to Ollama through its OpenAI-compatible /v1 endpoint, so the
-# openai client is all that's needed for the free self-hosted setup.
-openai>=1.0.0              # AI_PROVIDER=ollama  (free, self-hosted)
-anthropic>=1.0.0           # AI_PROVIDER=anthropic  (paid Claude API — optional)
-
 # ── Minecraft integration ─────────────────────────────────────────────────────
 mcstatus>=11.0.0            # Server-list ping & query protocol
 mcrcon>=0.7.0               # RCON client
@@ -24,3 +18,9 @@ mcrcon>=0.7.0               # RCON client
 #     macOS (brew)  : brew install ffmpeg
 #     Windows       : https://ffmpeg.org/download.html
 #                     Add ffmpeg/bin to your PATH environment variable.
+
+# ── Spotify playlists (optional) ──────────────────────────────────────────────
+# Only needed for Spotify links. The bot reads a playlist's *track list* from
+# the Spotify API and plays each song from YouTube — Spotify audio itself is
+# never streamed. Without credentials the rest of the music system is fine.
+spotipy>=2.23.0            # Spotify Web API client (playlist/track metadata only)

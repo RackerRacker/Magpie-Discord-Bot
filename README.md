@@ -142,7 +142,9 @@ python main.py
 
 | Command | Description |
 |---------|-------------|
-| `!play <url/search>` | Play a song or add it to the queue |
+| `!play <url/search>` | Play a song or add it to the queue (playlist links expand automatically) |
+| `!playlist <url>` | Queue a whole playlist or album — YouTube or Spotify |
+| `!shuffle` | Shuffle the pending queue |
 | `!skip` | Skip the current song |
 | `!stop` | Stop playback and clear the queue |
 | `!pause` / `!resume` | Pause or resume playback |
@@ -151,6 +153,46 @@ python main.py
 | `!loop` | Toggle looping the current track |
 | `!nowplaying` | Show what's currently playing |
 | `!leave` | Disconnect from voice |
+
+### 📃 Playlists
+
+`!playlist <url>` queues an entire playlist or album at once:
+
+| Source | Example | Needs credentials? |
+|--------|---------|--------------------|
+| YouTube playlist | `!playlist https://youtube.com/playlist?list=PL…` | No |
+| SoundCloud set, and anything else yt-dlp can enumerate | `!playlist https://soundcloud.com/user/sets/chill` | No |
+| Spotify playlist / album / track | `!playlist https://open.spotify.com/playlist/37i9…` | Yes — see below |
+
+Notes:
+
+* `!play` expands a playlist link on its own. A *video* link that merely
+  carries a list (`/watch?v=X&list=Y`) plays just that video — use
+  `!playlist` if you want the whole list.
+* Tracks are queued instantly and each stream URL is looked up right before
+  it plays, with the next one prefetched during playback. A 100-track
+  playlist queues in about a second.
+* `PLAYLIST_MAX_TRACKS` (default 100) caps one playlist; `QUEUE_MAX_SIZE`
+  (default 50) caps the queue overall. Extra tracks are reported and dropped.
+* Unavailable tracks (private, deleted, region-locked) are announced and
+  skipped rather than stopping the queue.
+
+**Spotify setup** — Spotify does not allow bots to stream its audio, so the
+bot only reads the track list from the Spotify API and plays each song from
+YouTube. To enable it:
+
+1. `pip install spotipy`
+2. Create a free app at <https://developer.spotify.com/dashboard> (no
+   redirect URI or user login needed — the bot uses client-credentials auth).
+3. Put the two values in your `.env`:
+
+```env
+SPOTIFY_CLIENT_ID=your_client_id
+SPOTIFY_CLIENT_SECRET=your_client_secret
+```
+
+Leave them blank and Spotify links simply report that they're not configured;
+everything else keeps working.
 
 ---
 
