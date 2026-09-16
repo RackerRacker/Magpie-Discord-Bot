@@ -241,6 +241,13 @@ class Utility(commands.Cog):
             inline=False,
         )
         embed.add_field(
+            name="📢  Daily Brief",
+            value=(
+                f"`{prefix}weather` `{prefix}news` `{prefix}announce` `{prefix}nextbrief`"
+            ),
+            inline=False,
+        )
+        embed.add_field(
             name="⛏️  Minecraft",
             value=(
                 f"`{prefix}mcstatus` `{prefix}tps` `{prefix}players`\n"

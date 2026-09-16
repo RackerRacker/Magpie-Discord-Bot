@@ -163,6 +163,72 @@ SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# 3c.  DAILY ANNOUNCEMENT SETTINGS
+# ══════════════════════════════════════════════════════════════════════════════
+#
+#   Posts one message a day with the weather for each city below and the top
+#   headlines for each news topic.  Both sources are free and keyless:
+#     • Weather — Open-Meteo (no API key, no signup). All cities are fetched
+#       in a single request.
+#     • News — Google News RSS. Each topic is a search query, so you can add,
+#       remove or reword topics freely.
+
+# Master switch for the daily post (!announce still works when this is off)
+ANNOUNCE_ENABLED: bool = os.getenv("ANNOUNCE_ENABLED", "true").lower() != "false"
+
+# ◀ EDIT ▶  Channel the daily announcement is posted to. 0 disables the post.
+ANNOUNCE_CHANNEL_ID: int = int(os.getenv("ANNOUNCE_CHANNEL_ID", "0"))
+
+# ◀ EDIT ▶  Local time of day to post, in ANNOUNCE_TIMEZONE (24-hour clock)
+ANNOUNCE_HOUR: int   = int(os.getenv("ANNOUNCE_HOUR", "7"))
+ANNOUNCE_MINUTE: int = int(os.getenv("ANNOUNCE_MINUTE", "0"))
+
+# IANA timezone name. NSW and the ACT share Australia/Sydney, DST included.
+ANNOUNCE_TIMEZONE: str = os.getenv("ANNOUNCE_TIMEZONE", "Australia/Sydney")
+
+# Cities in the weather section, as (label, latitude, longitude).
+# Coordinates are pinned rather than geocoded at runtime: it saves a request
+# and avoids "Newcastle" resolving to Newcastle upon Tyne in the UK.
+WEATHER_LOCATIONS: list[tuple[str, float, float]] = [
+    ("Canberra",  -35.28346, 149.12807),
+    ("Sydney",    -33.86785, 151.20732),
+    ("Newcastle", -32.92953, 151.78010),
+]
+
+# "celsius" or "fahrenheit"
+WEATHER_UNITS: str = os.getenv("WEATHER_UNITS", "celsius")
+
+# News topics, as label → (Google News query, locale).
+#   • "when:1d" limits results to the last 24 hours.
+#   • The locale matters: searching US politics from the AU locale returns
+#     stories about the *Australian* Senate, so each topic sets its own.
+NEWS_LOCALE_AU: str = "hl=en-AU&gl=AU&ceid=AU:en"
+NEWS_LOCALE_US: str = "hl=en-US&gl=US&ceid=US:en"
+
+NEWS_TOPICS: dict[str, tuple[str, str]] = {
+    "🇦🇺  Australian Politics": (
+        '("federal parliament" OR "australian politics" OR Albanese) when:1d',
+        NEWS_LOCALE_AU,
+    ),
+    "🇺🇸  US Politics": (
+        '("white house" OR congress OR "US politics" OR senate) when:1d',
+        NEWS_LOCALE_US,
+    ),
+    "🇺🇦  Ukraine": (
+        "Ukraine when:1d",
+        NEWS_LOCALE_AU,
+    ),
+    "💻  Tech": (
+        '(technology OR "tech industry" OR AI OR software) when:1d',
+        NEWS_LOCALE_US,
+    ),
+}
+
+# Headlines shown per topic
+NEWS_ARTICLES_PER_TOPIC: int = 5
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # 3b.  AI SETTINGS
 # ══════════════════════════════════════════════════════════════════════════════
 #

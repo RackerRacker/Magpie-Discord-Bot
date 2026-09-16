@@ -211,6 +211,53 @@ everything else keeps working.
 
 ---
 
+## 📢 Daily Brief
+
+One post a day with the day's weather and the top headlines per topic. Both
+data sources are free and need **no API key or signup**.
+
+| Command | Description |
+|---------|-------------|
+| `!weather` | Today's forecast for each configured city |
+| `!news` | Top headlines for each configured topic |
+| `!announce` | Post the full brief now (admin only) |
+| `!nextbrief` | When the next scheduled post is due |
+
+**Weather** comes from [Open-Meteo](https://open-meteo.com). Every city is
+fetched in a single request, so the daily post costs one call against a
+10,000/day allowance. Cities ship as Canberra, Sydney and Newcastle, with
+coordinates pinned in `config.py` — pinned rather than geocoded so "Newcastle"
+can't resolve to Newcastle upon Tyne.
+
+**News** comes from Google News RSS. Each topic is just a search query, so
+edit `NEWS_TOPICS` in `config.py` to add or reword one. Topics ship as
+Australian politics, US politics, Ukraine, and tech. Each topic sets its own
+locale, which matters more than it sounds: searching US politics from the
+Australian locale returns stories about the *Australian* Senate.
+
+Note that Google News RSS is an unofficial feed with no SLA. A topic that
+fails is reported as empty and the rest of the brief still posts. If you need
+something contractual, `fetch_headlines()` is the only function to swap.
+
+### Setup
+
+Set the channel and time in `config.py` or `.env`:
+
+```env
+ANNOUNCE_CHANNEL_ID=123456789012345678
+ANNOUNCE_HOUR=7
+ANNOUNCE_MINUTE=0
+ANNOUNCE_TIMEZONE=Australia/Sydney
+```
+
+With `ANNOUNCE_CHANNEL_ID` unset the scheduled post stays off and the commands
+still work. Scheduling uses `discord.ext.tasks` with a timezone-aware time, so
+it handles DST by itself. The brief spans two messages: Google News redirect
+URLs run ~450 characters each, which overruns Discord's 6000-character
+per-message budget, so embeds are packed across messages automatically.
+
+---
+
 ## ⛏️ Minecraft Commands
 
 | Command | Description |

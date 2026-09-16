@@ -61,6 +61,7 @@ class MCDiscordBot(commands.Bot):
           minecraft.cog      →  minecraft/cog.py
           minecraft.bridge   →  minecraft/bridge.py
           utility.cog        →  utility/cog.py
+          announce.cog       →  announce/cog.py
 
         A cog that fails to load is logged and skipped so the rest of the
         bot still comes up.
@@ -70,6 +71,7 @@ class MCDiscordBot(commands.Bot):
             "minecraft.cog",
             "minecraft.bridge",
             "utility.cog",
+            "announce.cog",
         ]
         for cog in cogs:
             try:

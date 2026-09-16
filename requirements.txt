@@ -12,6 +12,12 @@ PyNaCl>=1.5.0              # Voice encryption (also pulled in by discord.py[voic
 mcstatus>=11.0.0            # Server-list ping & query protocol
 mcrcon>=0.7.0               # RCON client
 
+# ── Daily announcement ──────────────────────────────────────────────
+# Weather (Open-Meteo) and news (Google News RSS) need no API keys, and
+# aiohttp already ships with discord.py. Only the timezone database is
+# extra: Linux images have one, Windows does not, and ZoneInfo needs it.
+tzdata>=2024.1             # IANA timezone data for zoneinfo
+
 # ── Optional: FFmpeg is required for voice/music but is a system binary.
 #   Install it separately:
 #     Ubuntu/Debian : sudo apt install ffmpeg
