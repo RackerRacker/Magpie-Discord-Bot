@@ -61,12 +61,18 @@ class MCDiscordBot(commands.Bot):
           minecraft.cog      →  minecraft/cog.py
           minecraft.bridge   →  minecraft/bridge.py
           utility.cog        →  utility/cog.py
+          ai.cog             →  ai/cog.py
+
+        A cog that fails to load is logged and skipped — the AI cog in
+        particular refuses to load without ANTHROPIC_API_KEY, and the rest
+        of the bot should still come up.
         """
         cogs = [
             "music.cog",
             "minecraft.cog",
             "minecraft.bridge",
             "utility.cog",
+            "ai.cog",
         ]
         for cog in cogs:
             try:

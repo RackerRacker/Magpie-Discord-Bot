@@ -137,6 +137,101 @@ VOICE_TIMEOUT: int = 300
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# 3b.  AI SETTINGS
+# ══════════════════════════════════════════════════════════════════════════════
+#
+#   The AI cog powers  !ask , !summarize  and @mention replies.
+#
+#   ┌────────────┬─────────────────────────────────────────────────────────┐
+#   │  ollama    │ FREE.  A model running on a machine you own (the Mac    │
+#   │            │ Mini).  No API key, no per-message cost, no rate limit, │
+#   │            │ and nothing leaves your network.  That machine has to   │
+#   │            │ be awake with `ollama serve` running.                   │
+#   ├────────────┼─────────────────────────────────────────────────────────┤
+#   │  anthropic │ PAID.  Anthropic's Claude API — better answers, nothing │
+#   │            │ to host.  Needs credits at console.anthropic.com; a     │
+#   │            │ claude.ai subscription does NOT cover API use.          │
+#   └────────────┴─────────────────────────────────────────────────────────┘
+#
+#   Switching is one line in .env:  AI_PROVIDER=ollama  /  =anthropic
+#   !aiinfo reports which one is live and whether it's answering.
+
+# Set False to leave the AI cog unloaded entirely
+AI_ENABLED: bool = os.getenv("AI_ENABLED", "true").lower() != "false"
+
+# ◀ EDIT ▶  Which backend answers:  "ollama" (free, self-hosted) | "anthropic"
+AI_PROVIDER: str = os.getenv("AI_PROVIDER", "ollama")
+
+# ── Ollama (free, self-hosted) ────────────────────────────────────────────────
+#
+#   OLLAMA_HOST is the machine running `ollama serve` — the Mac Mini.
+#   Use its LAN IP, not localhost, since the bot runs on a different box.
+#   Give that Mac a static/reserved IP or the address will drift.
+#
+#   On the Mac Mini, Ollama must be told to listen beyond loopback:
+#     launchctl setenv OLLAMA_HOST "0.0.0.0"     (then restart Ollama)
+#
+#   Never port-forward 11434 to the internet — Ollama has no authentication.
+
+OLLAMA_HOST: str = os.getenv("OLLAMA_HOST", "192.168.0.60")
+OLLAMA_PORT: int = int(os.getenv("OLLAMA_PORT", "11434"))
+OLLAMA_BASE_URL: str = os.getenv(
+    "OLLAMA_BASE_URL", f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/v1"
+)
+
+# ◀ EDIT ▶  Must be a model you've `ollama pull`-ed on that machine.
+#           See the README for which size suits your Mac Mini.
+OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
+
+# Only needed if you point OLLAMA_BASE_URL at a hosted OpenAI-compatible
+# service (Groq, OpenRouter, …) instead of your own Ollama box.
+OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "")
+
+# ── Anthropic (paid) ──────────────────────────────────────────────────────────
+
+# ◀ EDIT ▶  Never hard-code this — keep it in .env only
+ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+
+# claude-sonnet-5 is cheaper for heavy use; claude-haiku-4-5 cheaper still.
+AI_MODEL: str = os.getenv("AI_MODEL", "claude-opus-5")
+
+# Reasoning depth / token spend:  low | medium | high | xhigh | max
+AI_EFFORT: str = os.getenv("AI_EFFORT", "low")
+
+# ── Shared ────────────────────────────────────────────────────────────────────
+
+# Cap on a single reply (~4000 tokens ≈ two full Discord messages)
+AI_MAX_TOKENS: int = int(os.getenv("AI_MAX_TOKENS", "4000"))
+
+# Seconds to wait for a reply.  A local model on older hardware is slow to
+# answer — and slower still on the first request, while it loads into RAM.
+AI_TIMEOUT: float = float(os.getenv("AI_TIMEOUT", "180"))
+
+# Ceiling on how much text we send in one prompt (mainly !summarize).
+# Roughly 4 characters per token: 12000 chars ≈ 3000 tokens, which fits
+# inside Ollama's default 4096-token context with room for the reply.
+# Raise BOTH this and OLLAMA_CONTEXT_LENGTH on the server if you want more.
+AI_MAX_INPUT_CHARS: int = int(os.getenv("AI_MAX_INPUT_CHARS", "12000"))
+
+# How many user+assistant exchanges the bot remembers per channel
+# (in memory only — cleared on restart or with !aireset)
+AI_HISTORY_TURNS: int = int(os.getenv("AI_HISTORY_TURNS", "8"))
+
+# Restrict AI commands to specific channels.  Empty list = allow everywhere.
+AI_ALLOWED_CHANNEL_IDS: list[int] = [
+    int(cid) for cid in os.getenv("AI_ALLOWED_CHANNEL_IDS", "").split(",") if cid.strip()
+]
+
+# ◀ EDIT ▶  The bot's personality / ground rules
+AI_SYSTEM_PROMPT: str = os.getenv(
+    "AI_SYSTEM_PROMPT",
+    "You are a friendly, concise assistant for a Minecraft community's Discord "
+    "server. You know Minecraft well — recipes, redstone, mods, server admin — "
+    "but you can help with anything. Be direct and skip filler.",
+)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # 4.  AUTO-CLEANUP SETTINGS
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -164,6 +259,7 @@ class Colors:
     ACHIEVEMENT = 0xF1C40F   # gold
     BRIDGE      = 0x34495E   # dark-grey
     STATUS      = 0x2C3E50   # navy
+    AI          = 0xD97757   # claude clay
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -180,6 +276,12 @@ QUERY_PORT=25565
 RCON_PORT=25575
 RCON_PASSWORD=super_secret_password
 MC_LOG_PATH=/opt/minecraft/logs/latest.log
+ANTHROPIC_API_KEY=sk-ant-...
+AI_MODEL=claude-opus-5
+AI_EFFORT=low
+AI_MAX_TOKENS=4000
+AI_HISTORY_TURNS=8
+AI_ALLOWED_CHANNEL_IDS=
 """
 
 # ══════════════════════════════════════════════════════════════════════════════
