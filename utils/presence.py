@@ -5,7 +5,13 @@ Keeps the bot's Discord activity describing what it's actually doing:
 
     🎵 playing   →  "Listening to  Never Gonna Give You Up"
     ⛏ idle       →  "Watching  3/20 on the server"
-    otherwise    →  "Watching  Minecraft | !help"
+                 →  "Watching  for Scooby Snacks"
+                 →  "Playing  hide and seek with creepers"
+
+Idle lines rotate every PRESENCE_ROTATE_MINUTES. The Minecraft player
+count joins that rotation while the server is up, so the status line
+alternates between jokes and something true rather than pinning itself
+to either.
 
 Why a manager rather than change_presence() calls scattered about:
 
@@ -26,17 +32,39 @@ manager on the bot object the first time anything asks for it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Optional
 
 import discord
 
-from config import PRESENCE_DEFAULT_TEXT, PRESENCE_ENABLED
+from config import (
+    PRESENCE_DEFAULT_TEXT,
+    PRESENCE_ENABLED,
+    PRESENCE_IDLE_MESSAGES,
+    PRESENCE_ROTATE_MINUTES,
+)
 
 log = logging.getLogger("bot.presence")
 
 # Discord truncates activity names past 128 characters.
 _MAX_NAME = 128
+
+_VERBS = {
+    "playing":   discord.ActivityType.playing,
+    "watching":  discord.ActivityType.watching,
+    "listening": discord.ActivityType.listening,
+    "competing": discord.ActivityType.competing,
+}
+
+
+def _verb(name: str) -> discord.ActivityType:
+    """Map a config verb to an ActivityType, tolerating a typo."""
+    resolved = _VERBS.get(name.lower())
+    if resolved is None:
+        log.warning("Unknown presence verb %r — falling back to 'watching'", name)
+        return discord.ActivityType.watching
+    return resolved
 
 
 class Presence:
@@ -47,6 +75,8 @@ class Presence:
         self._now_playing: dict[int, str] = {}      # guild_id → track title
         self._mc: Optional[str] = None              # rendered Minecraft summary
         self._applied: Optional[tuple[int, str]] = None
+        self._idle_index = 0
+        self._rotation: Optional[asyncio.Task] = None
 
     # ── Sources ──────────────────────────────────────────────────────────────
 
@@ -73,6 +103,16 @@ class Presence:
 
     # ── Resolution ───────────────────────────────────────────────────────────
 
+    def _idle_pool(self) -> list[tuple[discord.ActivityType, str]]:
+        """Idle lines, with the live player count folded in when there is one."""
+        pool: list[tuple[discord.ActivityType, str]] = []
+        if self._mc:
+            pool.append((discord.ActivityType.watching, self._mc))
+        pool.extend((_verb(verb), text) for verb, text in PRESENCE_IDLE_MESSAGES)
+        if not pool:
+            pool.append((discord.ActivityType.watching, PRESENCE_DEFAULT_TEXT))
+        return pool
+
     def _activity(self) -> tuple[int, str]:
         """(ActivityType, name) for the highest-priority active source."""
         if self._now_playing:
@@ -82,10 +122,9 @@ class Presence:
             name = f"{title} (+{others} more)" if others else title
             return int(discord.ActivityType.listening), name[:_MAX_NAME]
 
-        if self._mc:
-            return int(discord.ActivityType.watching), self._mc[:_MAX_NAME]
-
-        return int(discord.ActivityType.watching), PRESENCE_DEFAULT_TEXT[:_MAX_NAME]
+        pool = self._idle_pool()
+        kind, text = pool[self._idle_index % len(pool)]
+        return int(kind), text[:_MAX_NAME]
 
     async def _apply(self) -> None:
         if not PRESENCE_ENABLED:
@@ -110,6 +149,39 @@ class Presence:
         """Re-apply from scratch — used on ready and after a reconnect."""
         self._applied = None
         await self._apply()
+        self.start_rotation()
+
+    # ── Idle rotation ────────────────────────────────────────────────────────
+
+    def start_rotation(self) -> None:
+        """Begin cycling idle lines. Safe to call repeatedly."""
+        if not PRESENCE_ENABLED or PRESENCE_ROTATE_MINUTES <= 0:
+            return
+        if self._rotation and not self._rotation.done():
+            return
+        self._rotation = asyncio.create_task(self._rotate())
+
+    def stop_rotation(self) -> None:
+        if self._rotation:
+            self._rotation.cancel()
+            self._rotation = None
+
+    async def _rotate(self) -> None:
+        """Advance the idle line on a timer.
+
+        The index advances even while music is playing; _apply() then sees an
+        unchanged activity and sends nothing, so the rotation simply resumes
+        wherever it got to once the music stops.
+        """
+        try:
+            while True:
+                await asyncio.sleep(PRESENCE_ROTATE_MINUTES * 60)
+                self._idle_index += 1
+                await self._apply()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:                      # never let the task die quietly
+            log.error("Presence rotation stopped: %s", exc, exc_info=exc)
 
 
 def presence(bot: discord.Client) -> Presence:

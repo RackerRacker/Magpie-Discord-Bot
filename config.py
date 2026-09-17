@@ -172,7 +172,28 @@ SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
 
 PRESENCE_ENABLED: bool = os.getenv("PRESENCE_ENABLED", "true").lower() != "false"
 
-# ◀ EDIT ▶  Shown when nothing else is happening
+# ◀ EDIT ▶  Idle lines, cycled every PRESENCE_ROTATE_MINUTES.
+#   Each entry is (verb, text) and Discord renders it as "<verb> <text>",
+#   e.g. ("watching", "for Scooby Snacks") → "Watching for Scooby Snacks".
+#   Valid verbs: playing, watching, listening, competing.
+#   When the Minecraft server is up, its player count joins this rotation,
+#   so the status line alternates between jokes and something real.
+PRESENCE_IDLE_MESSAGES: list[tuple[str, str]] = [
+    ("watching",  "for Scooby Snacks"),
+    ("playing",   "hide and seek with creepers"),
+    ("listening", "suspicious noises in the walls"),
+    ("watching",  "Shaggy raid the fridge"),
+    ("playing",   "fetch in the Mystery Machine"),
+    ("listening", "!help for a mystery to solve"),
+    ("watching",  "the sun set over spawn"),
+    ("competing", "the Scooby Snack eating contest"),   # Discord adds the "in"
+]
+
+# Minutes between idle rotations. Discord rate-limits presence updates, so
+# keep this in minutes rather than seconds.
+PRESENCE_ROTATE_MINUTES: int = int(os.getenv("PRESENCE_ROTATE_MINUTES", "10"))
+
+# Last-resort text if PRESENCE_IDLE_MESSAGES is emptied out
 PRESENCE_DEFAULT_TEXT: str = os.getenv("PRESENCE_DEFAULT_TEXT", "Minecraft | !help")
 
 
