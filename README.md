@@ -241,18 +241,23 @@ something contractual, `fetch_headlines()` is the only function to swap.
 
 ### Setup
 
-Set the channel and time in `config.py` or `.env`:
+Out of the box the brief posts to each server's **default (system) channel**,
+falling back to the first channel the bot can actually post in. Nothing needs
+configuring. To pin it to one channel, or shift the time:
 
 ```env
-ANNOUNCE_CHANNEL_ID=123456789012345678
+ANNOUNCE_CHANNEL_ID=123456789012345678   # 0 = server default channel
 ANNOUNCE_HOUR=7
 ANNOUNCE_MINUTE=0
 ANNOUNCE_TIMEZONE=Australia/Sydney
+ANNOUNCE_ENABLED=false                   # turns the scheduled post off
 ```
 
-With `ANNOUNCE_CHANNEL_ID` unset the scheduled post stays off and the commands
-still work. Scheduling uses `discord.ext.tasks` with a timezone-aware time, so
-it handles DST by itself. The brief spans two messages: Google News redirect
+A channel only counts as postable if the bot has both **Send Messages** and
+**Embed Links** there — without Embed Links the brief would post as an empty
+message, so such a channel is skipped. `!nextbrief` shows both the next run
+time and where it will land. Scheduling uses `discord.ext.tasks` with a
+timezone-aware time, so it handles DST by itself. The brief spans two messages: Google News redirect
 URLs run ~450 characters each, which overruns Discord's 6000-character
 per-message budget, so embeds are packed across messages automatically.
 

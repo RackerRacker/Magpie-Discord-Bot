@@ -312,13 +312,10 @@ class Announce(commands.Cog):
         self.daily_announcement.change_interval(
             time=datetime.time(hour=ANNOUNCE_HOUR, minute=ANNOUNCE_MINUTE, tzinfo=self.tz)
         )
-        if ANNOUNCE_ENABLED and ANNOUNCE_CHANNEL_ID:
+        if ANNOUNCE_ENABLED:
             self.daily_announcement.start()
         else:
-            log.info(
-                "Daily announcement not scheduled (enabled=%s, channel=%s)",
-                ANNOUNCE_ENABLED, ANNOUNCE_CHANNEL_ID,
-            )
+            log.info("Daily announcement disabled (ANNOUNCE_ENABLED=false)")
 
     async def cog_load(self) -> None:
         self._session = aiohttp.ClientSession()
@@ -327,6 +324,45 @@ class Announce(commands.Cog):
         self.daily_announcement.cancel()
         if self._session:
             await self._session.close()
+
+    # ── Destination ──────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _can_post(channel: discord.TextChannel) -> bool:
+        perms = channel.permissions_for(channel.guild.me)
+        # Embed Links matters as much as Send Messages: without it the brief
+        # posts as an empty message.
+        return perms.send_messages and perms.embed_links
+
+    def resolve_destinations(self) -> list[discord.TextChannel]:
+        """Where the daily brief goes.
+
+        With ANNOUNCE_CHANNEL_ID set, that channel and nothing else. With it
+        left at 0, each guild's default (system) channel, falling back to the
+        first text channel the bot can actually post in.
+        """
+        if ANNOUNCE_CHANNEL_ID:
+            channel = self.bot.get_channel(ANNOUNCE_CHANNEL_ID)
+            if channel is None:
+                log.error(
+                    "Announcement channel %s not found — check ANNOUNCE_CHANNEL_ID",
+                    ANNOUNCE_CHANNEL_ID,
+                )
+                return []
+            return [channel]
+
+        destinations: list[discord.TextChannel] = []
+        for guild in self.bot.guilds:
+            channel = guild.system_channel
+            if channel is None or not self._can_post(channel):
+                channel = next(
+                    (c for c in guild.text_channels if self._can_post(c)), None
+                )
+            if channel is None:
+                log.warning("No postable channel found in guild %s", guild.name)
+                continue
+            destinations.append(channel)
+        return destinations
 
     @property
     def session(self) -> aiohttp.ClientSession:
@@ -391,16 +427,20 @@ class Announce(commands.Cog):
 
     @tasks.loop(time=datetime.time(hour=7))     # replaced in __init__ from config
     async def daily_announcement(self) -> None:
-        channel = self.bot.get_channel(ANNOUNCE_CHANNEL_ID)
-        if channel is None:
-            log.error("Announcement channel %s not found", ANNOUNCE_CHANNEL_ID)
+        destinations = self.resolve_destinations()
+        if not destinations:
+            log.error("Daily announcement has nowhere to post")
             return
 
-        sent = await self.send_brief(channel)
-        log.info(
-            "Posted daily announcement to #%s (%d message(s))",
-            getattr(channel, "name", channel.id), sent,
-        )
+        for channel in destinations:
+            try:
+                sent = await self.send_brief(channel)
+                log.info(
+                    "Posted daily announcement to #%s (%d message(s))",
+                    getattr(channel, "name", channel.id), sent,
+                )
+            except discord.HTTPException as exc:
+                log.error("Could not post to #%s: %s", getattr(channel, "name", channel.id), exc)
 
     @daily_announcement.before_loop
     async def _before(self) -> None:
@@ -451,7 +491,10 @@ class Announce(commands.Cog):
 
         nxt = self.daily_announcement.next_iteration
         when = nxt.astimezone(self.tz).strftime("%A %d %B, %H:%M %Z") if nxt else "unknown"
-        await ctx.send(embed=info("Next Daily Brief", when))
+
+        destinations = self.resolve_destinations()
+        where = ", ".join(f"#{c.name}" for c in destinations) if destinations else "nowhere"
+        await ctx.send(embed=info("Next Daily Brief", f"{when}\nPosting to {where}"))
 
 
 async def setup(bot: commands.Bot) -> None:

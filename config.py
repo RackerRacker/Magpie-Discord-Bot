@@ -176,8 +176,11 @@ SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
 # Master switch for the daily post (!announce still works when this is off)
 ANNOUNCE_ENABLED: bool = os.getenv("ANNOUNCE_ENABLED", "true").lower() != "false"
 
-# ◀ EDIT ▶  Channel the daily announcement is posted to. 0 disables the post.
-ANNOUNCE_CHANNEL_ID: int = int(os.getenv("ANNOUNCE_CHANNEL_ID", "1501851942169874432"))
+# ◀ EDIT ▶  Channel the daily announcement is posted to.
+#   Leave it at 0 to use each server's default (system) channel, falling back
+#   to the first channel the bot can post in. Set ANNOUNCE_ENABLED=false to
+#   turn the scheduled post off entirely.
+ANNOUNCE_CHANNEL_ID: int = int(os.getenv("ANNOUNCE_CHANNEL_ID", "0"))
 
 # ◀ EDIT ▶  Local time of day to post, in ANNOUNCE_TIMEZONE (24-hour clock)
 ANNOUNCE_HOUR: int   = int(os.getenv("ANNOUNCE_HOUR", "7"))
