@@ -19,6 +19,7 @@ from config import (
     INTENTS_CONFIG,
 )
 from music.cog import MusicControls
+from utils.presence import presence
 
 # ─── Logging Setup ────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -108,12 +109,10 @@ class MCDiscordBot(commands.Bot):
         log.info("📡  Connected to %d guild(s)", guild_count)
         log.info("━" * 50)
 
-        await self.change_presence(
-            activity=discord.Activity(
-                type=discord.ActivityType.watching,
-                name="Minecraft | !help",
-            )
-        )
+        # The presence manager owns the status line from here on: the music
+        # and Minecraft cogs update it as things happen, and this sets the
+        # idle default (and restores it after a reconnect).
+        await presence(self).refresh()
 
     # ------------------------------------------------------------------
     async def on_command_error(

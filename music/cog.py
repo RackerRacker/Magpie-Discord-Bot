@@ -77,6 +77,7 @@ except ImportError:                      # pragma: no cover - optional dependenc
     SpotifyClientCredentials = None
     MemoryCacheHandler = None
 from utils.embeds import error, info, music_now_playing, music_queued, success, warning
+from utils.presence import presence
 
 log = logging.getLogger("bot.music")
 
@@ -602,6 +603,7 @@ class MusicControls(discord.ui.View):
         state.queue.clear()
         state.current = None
         state.voice_client.stop()
+        await presence(self.cog.bot).clear_music(interaction.guild_id)
         await interaction.response.edit_message(
             embed=success("Stopped", "Playback stopped and queue cleared."), view=None
         )
@@ -714,9 +716,11 @@ class Music(commands.Cog):
                 state.current = track
                 self._start_stream(guild_id)
                 self._prefetch_next(guild_id)
+                await presence(self.bot).set_music(guild_id, track.title)
                 return
 
             state.current = None
+            await presence(self.bot).clear_music(guild_id)
             await self._schedule_timeout(guild_id)
 
     def _prefetch_next(self, guild_id: int) -> None:
@@ -970,6 +974,7 @@ class Music(commands.Cog):
         state.queue.clear()
         state.current = None
         state.voice_client.stop()
+        await presence(self.bot).clear_music(ctx.guild.id)
         msg = await ctx.send(embed=success("Stopped", "Playback stopped and queue cleared."))
         self.bot.loop.create_task(self._autoclean(ctx.message, msg))
 
@@ -1070,6 +1075,7 @@ class Music(commands.Cog):
             state.current = None
             await state.voice_client.disconnect()
             state.voice_client = None
+        await presence(self.bot).clear_music(ctx.guild.id)
         msg = await ctx.send(embed=success("Disconnected", "Left the voice channel."))
         self.bot.loop.create_task(self._autoclean(ctx.message, msg))
 

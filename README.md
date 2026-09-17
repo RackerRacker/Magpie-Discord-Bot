@@ -211,6 +211,27 @@ everything else keeps working.
 
 ---
 
+## 👀 Status Line
+
+The activity under the bot's name follows what it's actually doing:
+
+| Situation | Shown as |
+|-----------|----------|
+| Music playing | *Listening to* **&lt;track title&gt;** |
+| Idle, Minecraft server up | *Watching* **3/20 on the server** |
+| Otherwise | *Watching* **Minecraft \| !help** |
+
+Music outranks the player count, which outranks the default. Presence is
+per-bot rather than per-guild, so when two servers play at once the status
+reads `Track title (+1 more)`.
+
+Updates are deduplicated — the 60-second Minecraft poll only talks to Discord
+when the count actually changes, which keeps well clear of the presence rate
+limit. Configure with `PRESENCE_DEFAULT_TEXT`, or `PRESENCE_ENABLED=false` to
+leave the status line alone entirely.
+
+---
+
 ## 📢 Daily Brief
 
 One post a day with the day's weather and the top headlines per topic. Both

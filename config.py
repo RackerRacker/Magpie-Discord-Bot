@@ -163,6 +163,20 @@ SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# 3d.  PRESENCE SETTINGS
+# ══════════════════════════════════════════════════════════════════════════════
+#
+#   The status line under the bot's name. It follows what the bot is doing:
+#   the current track while music plays, otherwise the Minecraft player
+#   count, otherwise PRESENCE_DEFAULT_TEXT.
+
+PRESENCE_ENABLED: bool = os.getenv("PRESENCE_ENABLED", "true").lower() != "false"
+
+# ◀ EDIT ▶  Shown when nothing else is happening
+PRESENCE_DEFAULT_TEXT: str = os.getenv("PRESENCE_DEFAULT_TEXT", "Minecraft | !help")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # 3c.  DAILY ANNOUNCEMENT SETTINGS
 # ══════════════════════════════════════════════════════════════════════════════
 #
@@ -180,7 +194,7 @@ ANNOUNCE_ENABLED: bool = os.getenv("ANNOUNCE_ENABLED", "true").lower() != "false
 #   Leave it at 0 to use each server's default (system) channel, falling back
 #   to the first channel the bot can post in. Set ANNOUNCE_ENABLED=false to
 #   turn the scheduled post off entirely.
-ANNOUNCE_CHANNEL_ID: int = int(os.getenv("ANNOUNCE_CHANNEL_ID", "0"))
+ANNOUNCE_CHANNEL_ID: int = int(os.getenv("ANNOUNCE_CHANNEL_ID", "1550086358477832272"))
 
 # ◀ EDIT ▶  Local time of day to post, in ANNOUNCE_TIMEZONE (24-hour clock)
 ANNOUNCE_HOUR: int   = int(os.getenv("ANNOUNCE_HOUR", "7"))

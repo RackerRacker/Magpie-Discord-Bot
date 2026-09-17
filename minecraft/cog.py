@@ -30,6 +30,8 @@ from typing import Optional
 import discord
 from discord.ext import commands, tasks
 from mcstatus import JavaServer
+
+from utils.presence import presence
 from mcrcon import MCRcon
 
 from config import (
@@ -121,6 +123,7 @@ class Minecraft(commands.Cog):
         mc_status, latency, mode = self._query_server()
 
         if mc_status is None:
+            await presence(self.bot).set_minecraft(None, None, up=False)
             if self._server_up and channel:
                 await channel.send(
                     embed=discord.Embed(
@@ -149,6 +152,14 @@ class Minecraft(commands.Cog):
         else:
             sample = mc_status.players.sample or []
             self._online_set = {p.name for p in sample}
+
+        # Feed the status line. It only shows while no music is playing, and
+        # only actually calls Discord when the count changes.
+        await presence(self.bot).set_minecraft(
+            getattr(mc_status.players, "online", None),
+            getattr(mc_status.players, "max", None),
+            up=True,
+        )
 
     @monitor_task.before_loop
     async def before_monitor(self) -> None:
