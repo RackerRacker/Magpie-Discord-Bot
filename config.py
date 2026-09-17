@@ -155,8 +155,8 @@ PLAYLIST_MAX_TRACKS: int = 100
 #   but refuses playlist contents (401) and blocks its editorial playlists
 #   (404). Playlist links need extended quota mode or user OAuth; YouTube
 #   playlists have no such limit. See the README.
-SPOTIFY_CLIENT_ID: str     = os.getenv("SPOTIFY_CLIENT_ID", "")
-SPOTIFY_CLIENT_SECRET: str = os.getenv("SPOTIFY_CLIENT_SECRET", "")
+SPOTIFY_CLIENT_ID: str     = os.getenv("SPOTIFY_CLIENT_ID", "30c09d92b3c8482085ebe1fb9a1b3fb0")
+SPOTIFY_CLIENT_SECRET: str = os.getenv("SPOTIFY_CLIENT_SECRET", "33482962303d4442812f5422d9058b8c")
 
 # Derived — the music cog uses this to decide whether to accept Spotify URLs
 SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
