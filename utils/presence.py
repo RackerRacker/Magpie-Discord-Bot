@@ -98,7 +98,8 @@ class Presence:
             self._mc = None
         else:
             total = f"/{max_players}" if max_players else ""
-            self._mc = f"{online}{total} on the server"
+            # Reads correctly with or without Discord's "Watching" prefix.
+            self._mc = f"{online}{total} players online"
         await self._apply()
 
     # ── Resolution ───────────────────────────────────────────────────────────

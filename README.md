@@ -221,22 +221,29 @@ the rotation so something true turns up alongside the jokes:
 
 ```
 Listening to  Never Gonna Give You Up     ← while playing
-Watching  3/20 on the server              ← idle rotation
-Watching  for Scooby Snacks
+Watching  3/20 players online             ← idle rotation
 Playing  hide and seek with creepers
 Listening to  suspicious noises in the walls
-Watching  Shaggy raid the fridge
-Playing  fetch in the Mystery Machine
-Listening to  !help for a mystery to solve
-Watching  the sun set over spawn
+Watching  Shaggy's fridge raid
+Playing  detective (try !help)
+Listening to  the Mystery Machine idling
+Watching  sunset over spawn
+Playing  fetch with a skeleton
 Competing in  the Scooby Snack eating contest
 ```
 
 Edit `PRESENCE_IDLE_MESSAGES` in `config.py` to change them. Each entry is
 `(verb, text)` where the verb is `playing`, `watching`, `listening` or
-`competing` — Discord supplies the verb, so write `("competing", "the race")`,
-not `("competing", "in the race")`. `PRESENCE_ROTATE_MINUTES` sets the pace and
-`PRESENCE_ENABLED=false` leaves the status line alone entirely.
+`competing`. Two things to know when writing lines:
+
+* **Discord doesn't always show the verb.** The profile card renders the bare
+  name, so `("watching", "for Scooby Snacks")` shows up as *"for Scooby
+  Snacks"* — a fragment. Write text that reads on its own *and* with the verb.
+* **Discord supplies the "in" for `competing`**, so write `("competing", "the
+  race")`, not `("competing", "in the race")`.
+
+`PRESENCE_ROTATE_MINUTES` sets the pace and `PRESENCE_ENABLED=false` leaves the
+status line alone entirely.
 
 Music outranks everything. Presence is per-bot rather than per-guild, so when
 two servers play at once the status reads `Track title (+1 more)`. Updates are

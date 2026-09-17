@@ -173,20 +173,28 @@ SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
 PRESENCE_ENABLED: bool = os.getenv("PRESENCE_ENABLED", "true").lower() != "false"
 
 # ◀ EDIT ▶  Idle lines, cycled every PRESENCE_ROTATE_MINUTES.
-#   Each entry is (verb, text) and Discord renders it as "<verb> <text>",
-#   e.g. ("watching", "for Scooby Snacks") → "Watching for Scooby Snacks".
-#   Valid verbs: playing, watching, listening, competing.
+#   Each entry is (verb, text). Valid verbs: playing, watching, listening,
+#   competing.
+#
+#   IMPORTANT — write text that reads on its own. Discord does NOT always
+#   show the verb: the profile card displays the bare name, so a line like
+#   ("watching", "for Scooby Snacks") reads "for Scooby Snacks" there, which
+#   is a fragment. Every line below works both ways:
+#       "Shaggy's fridge raid"  /  "Watching Shaggy's fridge raid"
+#   Also note Discord supplies the "in" for competing, so write "the race",
+#   not "in the race".
+#
 #   When the Minecraft server is up, its player count joins this rotation,
 #   so the status line alternates between jokes and something real.
 PRESENCE_IDLE_MESSAGES: list[tuple[str, str]] = [
-    ("watching",  "for Scooby Snacks"),
     ("playing",   "hide and seek with creepers"),
     ("listening", "suspicious noises in the walls"),
-    ("watching",  "Shaggy raid the fridge"),
-    ("playing",   "fetch in the Mystery Machine"),
-    ("listening", "!help for a mystery to solve"),
-    ("watching",  "the sun set over spawn"),
-    ("competing", "the Scooby Snack eating contest"),   # Discord adds the "in"
+    ("watching",  "Shaggy's fridge raid"),
+    ("playing",   "detective (try !help)"),
+    ("listening", "the Mystery Machine idling"),
+    ("watching",  "sunset over spawn"),
+    ("playing",   "fetch with a skeleton"),
+    ("competing", "the Scooby Snack eating contest"),
 ]
 
 # Minutes between idle rotations. Discord rate-limits presence updates, so
