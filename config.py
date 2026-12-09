@@ -3,22 +3,48 @@
 ║                          config.py  —  CONFIGURATION                        ║
 ║                                                                              ║
 ║  ▶  ALL bot settings live here.  Fill in every section marked  ◀ EDIT.     ║
-║  ▶  Never commit your real token / passwords to version control!            ║
-║     Consider using python-dotenv + a .env file instead (see bottom).        ║
+║  ▶  SECRETS (token, passwords, API keys) do NOT go in this file.            ║
+║     They are read from the environment: a .env file, `docker run            ║
+║     --env-file`, or Docker secrets.  See .env.example and the README.       ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
 import os
-from dotenv import load_dotenv           
-# Load a .env file if one exists (optional but recommended)
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load a .env file if one exists. Real environment variables win over it.
 load_dotenv()
+
+
+def _secret(name: str) -> str:
+    """Read a secret without ever hard-coding it.
+
+    Looked up in this order, first hit wins:
+      1. the environment variable NAME        (.env, --env-file, compose)
+      2. a file named by NAME_FILE            (e.g. DISCORD_TOKEN_FILE=/path)
+      3. /run/secrets/name                    (Docker / compose secrets)
+    Returns "" when none is set, so optional features can switch themselves off.
+    """
+    value = os.getenv(name, "").strip()
+    if value:
+        return value
+    candidates = [os.getenv(f"{name}_FILE", ""), f"/run/secrets/{name.lower()}"]
+    for path in filter(None, candidates):
+        try:
+            return Path(path).read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+    return ""
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 1.  DISCORD SETTINGS
 # ══════════════════════════════════════════════════════════════════════════════
 
-# ◀ EDIT ▶  Paste your Discord bot token from https://discord.com/developers
-DISCORD_TOKEN: str = os.getenv("DISCORD_TOKEN", "MTI0NDA5MTM4NTc0NjAzNDc4OA.GTgUbn.GScNG4DzQZ068_U0qQnaCvsfX7bcJGrYkUSs9k")
+# SECRET — set DISCORD_TOKEN in .env (never here). Required: main.py refuses
+# to start without it. Get it from https://discord.com/developers → Bot.
+DISCORD_TOKEN: str = _secret("DISCORD_TOKEN")
 
 # ◀ EDIT ▶  The character(s) that prefix every command (e.g. "!", "?", "mc!")
 COMMAND_PREFIX: str = "!"
@@ -80,8 +106,9 @@ MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "23232"))
 QUERY_PORT: int     = int(os.getenv("QUERY_PORT",    "23232"))
 RCON_PORT: int      = int(os.getenv("RCON_PORT",     "25575"))
 
-# ◀ EDIT ▶  This MUST match rcon.password in server.properties
-RCON_PASSWORD: str  = os.getenv("RCON_PASSWORD", "SHXAhHGysKQW2rTYua4B")
+# SECRET — set RCON_PASSWORD in .env. Must match rcon.password in
+# server.properties. Left blank, RCON commands fail with an auth error.
+RCON_PASSWORD: str  = _secret("RCON_PASSWORD")
 
 # How often (seconds) the background task polls the MC server for online/offline status
 MC_POLL_INTERVAL: int = 60
@@ -155,8 +182,8 @@ PLAYLIST_MAX_TRACKS: int = 100
 #   but refuses playlist contents (401) and blocks its editorial playlists
 #   (404). Playlist links need extended quota mode or user OAuth; YouTube
 #   playlists have no such limit. See the README.
-SPOTIFY_CLIENT_ID: str     = os.getenv("SPOTIFY_CLIENT_ID", "30c09d92b3c8482085ebe1fb9a1b3fb0")
-SPOTIFY_CLIENT_SECRET: str = os.getenv("SPOTIFY_CLIENT_SECRET", "33482962303d4442812f5422d9058b8c")
+SPOTIFY_CLIENT_ID: str     = _secret("SPOTIFY_CLIENT_ID")
+SPOTIFY_CLIENT_SECRET: str = _secret("SPOTIFY_CLIENT_SECRET")
 
 # Derived — the music cog uses this to decide whether to accept Spotify URLs
 SPOTIFY_ENABLED: bool = bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)
@@ -323,12 +350,12 @@ OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
 
 # Only needed if you point OLLAMA_BASE_URL at a hosted OpenAI-compatible
 # service (Groq, OpenRouter, …) instead of your own Ollama box.
-OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "")
+OLLAMA_API_KEY: str = _secret("OLLAMA_API_KEY")
 
 # ── Anthropic (paid) ──────────────────────────────────────────────────────────
 
-# ◀ EDIT ▶  Never hard-code this — keep it in .env only
-ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+# SECRET — keep it in .env only
+ANTHROPIC_API_KEY: str = _secret("ANTHROPIC_API_KEY")
 
 # claude-sonnet-5 is cheaper for heavy use; claude-haiku-4-5 cheaper still.
 AI_MODEL: str = os.getenv("AI_MODEL", "claude-opus-5")
@@ -401,26 +428,8 @@ class Colors:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 6.  .env TEMPLATE  (copy to a file called ".env" in your project root)
+# 6.  .env TEMPLATE  →  see .env.example in the project root
 # ══════════════════════════════════════════════════════════════════════════════
-"""
-DISCORD_TOKEN=your_discord_token_here
-LOG_CHANNEL_ID=123456789012345678
-BRIDGE_CHANNEL_ID=123456789012345679
-ADMIN_ROLE_ID=123456789012345680
-MC_SERVER_IP=play.yourserver.net
-MC_SERVER_PORT=25565
-QUERY_PORT=25565
-RCON_PORT=25575
-RCON_PASSWORD=super_secret_password
-MC_LOG_PATH=/opt/minecraft/logs/latest.log
-ANTHROPIC_API_KEY=sk-ant-...
-AI_MODEL=claude-opus-5
-AI_EFFORT=low
-AI_MAX_TOKENS=4000
-AI_HISTORY_TURNS=8
-AI_ALLOWED_CHANNEL_IDS=
-"""
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 7.  DISCORD INTEGRATION MOD — discordintegration.toml SAMPLE

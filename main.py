@@ -154,4 +154,11 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    if not DISCORD_TOKEN:
+        log.critical(
+            "DISCORD_TOKEN is not set. Put it in a .env file next to main.py "
+            "(copy .env.example), pass it with `docker run --env-file .env`, "
+            "or mount it as a Docker secret. See the README."
+        )
+        sys.exit(1)
     asyncio.run(main())

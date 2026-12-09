@@ -13,7 +13,9 @@ discord_bot/
 ├── main.py               # Entry-point — loads all Cogs and starts the bot
 ├── config.py             # ◀ ALL settings live here — fill this in first!
 ├── requirements.txt
-├── .env                  # (create this yourself — never commit to git)
+├── .env.example          # template — copy to .env and fill in
+├── .env                  # your secrets (gitignored, never commit)
+├── docker-compose.yml    # runs the bot with .env passed in at run time
 ├── cogs/
 │   ├── music.py          # 🎵 Music system (play, skip, stop, queue, …)
 │   ├── minecraft.py      # ⛏️  MC monitoring + background polling task
@@ -90,7 +92,29 @@ Restart the server after saving.
 
 ### 5. Create Your `.env` File
 
-In the project root create a file called `.env` (the `.gitignore` should exclude this):
+Secrets — the bot token, RCON password and API keys — are **never** written
+in `config.py`. The bot reads them from the environment at startup, so the
+code can live in a public repo. Copy the template and fill it in:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+`.env` is gitignored and excluded from the Docker image. When running in
+Docker, pass it in at run time:
+
+```powershell
+docker compose up -d --build
+```
+
+(or `docker build -f dockerFile.txt -t scooby .` then
+`docker run -d --env-file .env scooby`). If `DISCORD_TOKEN` is missing the
+bot exits straight away with a message saying so.
+
+Each secret can also be supplied as a file instead of a variable — set
+`DISCORD_TOKEN_FILE=/path/to/file`, or mount a Docker secret at
+`/run/secrets/discord_token` (lower-case name). The full set of settings
+looks like this:
 
 ```env
 DISCORD_TOKEN=your_discord_bot_token_here

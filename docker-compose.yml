@@ -1,0 +1,10 @@
+# Build and run the bot with its secrets passed in at run time:
+#     docker compose up -d --build
+# Secrets come from .env next to this file; they are never baked into the image.
+services:
+  scooby:
+    build:
+      context: .
+      dockerfile: dockerFile.txt
+    env_file: .env
+    restart: unless-stopped

@@ -1,9 +1,13 @@
 # Build context exclusions for `docker build -f dockerFile.txt .`
 #
-# NOTE: .env is deliberately NOT excluded. config.py calls load_dotenv() and
-# the Dockerfile passes no environment in, so the image needs the file to get
-# its tokens. If you'd rather keep secrets out of the image layers, add .env
-# here and run with:  docker run --env-file .env scooby
+# Secrets are kept OUT of the image. Anyone who gets a copy of an image can
+# read every file baked into it, so pass them in at run time instead:
+#     docker run --env-file .env scooby
+# or use docker-compose.yml, which does that for you.
+.env
+*.env
+!.env.example
+secrets/
 
 # Local virtualenv — Windows binaries, ~137 MB, useless inside a Linux image
 venv/
