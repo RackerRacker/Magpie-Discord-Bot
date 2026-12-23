@@ -4,7 +4,6 @@ utils/embeds.py  —  Reusable Discord Embed factory helpers.
 
 from __future__ import annotations
 
-import datetime
 from typing import Optional
 
 import discord
@@ -26,7 +25,7 @@ def _base(
         title=title,
         description=description,
         color=color,
-        timestamp=datetime.datetime.utcnow() if timestamp else None,
+        timestamp=discord.utils.utcnow() if timestamp else None,
     )
     if footer:
         embed.set_footer(text=footer)

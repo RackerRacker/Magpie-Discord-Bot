@@ -188,12 +188,49 @@ class GuildMusicState:
     voice_client:        Optional[discord.VoiceClient] = None
     volume:              float             = DEFAULT_VOLUME / 100
     is_looping:          bool              = False
+    skip_requested:      bool              = False   # a skip overrides looping once
     now_playing_channel: Optional[discord.abc.Messageable] = None
     now_playing_message: Optional[discord.Message] = None
     _timeout_task:       Optional[asyncio.Task] = field(default=None, repr=False)
     # Serialises _advance so two near-simultaneous !play commands can't
     # both decide the player is idle and start a track each.
     _advance_lock:       asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+
+
+# ── Helper: render the queue ─────────────────────────────────────────────────
+
+def _track_label(track: Track) -> str:
+    """Linked title and duration, bounded so one odd track can't fill the embed."""
+    title = track.title if len(track.title) <= 90 else track.title[:89] + "…"
+    linked = f"[{title}]({track.webpage})" if len(track.webpage) <= 200 else title
+    return f"{linked} — {track.duration}"
+
+
+def _queue_description(state: GuildMusicState, limit: int = 15) -> str:
+    """The !queue listing.
+
+    This goes in the embed description (4096 characters) because a field
+    holds only 1024, which about nine linked tracks overrun.
+    """
+    lines: list[str] = []
+    if state.current:
+        lines += ["**▶  Now Playing**", _track_label(state.current), ""]
+    if state.queue:
+        lines.append("**Up Next**")
+
+    length = sum(len(line) + 1 for line in lines)
+    shown = 0
+    for track in islice(state.queue, limit):
+        line = f"`{shown + 1}.` {_track_label(track)} — {track.requester.mention}"
+        if length + len(line) + 1 > 4000:      # leaves room for the "more" line
+            break
+        lines.append(line)
+        length += len(line) + 1
+        shown += 1
+
+    if len(state.queue) > shown:
+        lines.append(f"… and {len(state.queue) - shown} more")
+    return "\n".join(lines)
 
 
 # ── Helper: resolve a URL or search term into a Track ────────────────────────
@@ -479,6 +516,7 @@ class AddSongModal(discord.ui.Modal, title="Add a song"):
                 return
 
         if len(state.queue) >= QUEUE_MAX_SIZE:
+            await self.cog._resume_if_idle(guild_id)
             await interaction.followup.send(
                 f"Queue is full — max {QUEUE_MAX_SIZE} songs.", ephemeral=True
             )
@@ -496,13 +534,15 @@ class AddSongModal(discord.ui.Modal, title="Add a song"):
             return
 
         was_idle = not state.current and not state.voice_client.is_playing()
+        # Tracks left over from a dropped connection play before new ones.
+        starts_now = was_idle and not state.queue
         state.now_playing_channel = state.now_playing_channel or interaction.channel
         added, dropped = self.cog._enqueue(state, tracks)
 
         if name is None:
             reply = (
                 f"Now playing **{tracks[0].title}**."
-                if was_idle
+                if starts_now
                 else f"Queued **{tracks[0].title}** (position #{len(state.queue)})."
             )
         else:
@@ -583,9 +623,10 @@ class MusicControls(discord.ui.View):
     async def skip_btn(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         if not await self._guard(interaction):
             return
-        state = await self._state(interaction)
-        state.voice_client.stop()   # triggers _play_next via the after-callback
-        await interaction.response.send_message("Skipped.", ephemeral=True, delete_after=3)
+        skipped = self.cog._skip(interaction.guild_id)
+        await interaction.response.send_message(
+            "Skipped." if skipped else "Nothing is playing.", ephemeral=True, delete_after=3
+        )
 
     @discord.ui.button(emoji="🔁", style=discord.ButtonStyle.secondary, custom_id="music:loop", row=0)
     async def loop_btn(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -682,9 +723,33 @@ class Music(commands.Cog):
         event loop.
         """
         state = self._get_state(guild_id)
-        if state.is_looping and state.current:
+        if state.is_looping and state.current and not state.skip_requested:
             state.queue.appendleft(state.current)
+        state.skip_requested = False
         asyncio.run_coroutine_threadsafe(self._advance(guild_id), self.bot.loop)
+
+    async def _notify(self, state: GuildMusicState, embed: discord.Embed) -> None:
+        """Post a short-lived notice; failing to must not stall the player."""
+        if not state.now_playing_channel:
+            return
+        try:
+            await state.now_playing_channel.send(embed=embed, delete_after=15)
+        except discord.HTTPException as exc:
+            log.warning("Could not post player notice: %s", exc)
+
+    def _skip(self, guild_id: int) -> Optional[Track]:
+        """End the current track, playing or paused. Returns it, or None.
+
+        Stopping the player triggers _play_next via the after-callback.
+        """
+        state = self._get_state(guild_id)
+        vc = state.voice_client
+        if not state.current or not vc or not (vc.is_playing() or vc.is_paused()):
+            return None
+        skipped = state.current
+        state.skip_requested = True
+        vc.stop()
+        return skipped
 
     async def _advance(self, guild_id: int) -> None:
         """Pop the next playable track, resolving it first if needed."""
@@ -706,15 +771,27 @@ class Music(commands.Cog):
                 if not track.resolved:
                     # Dead link / region-locked / removed video: tell the
                     # channel once and move on rather than killing the queue.
-                    if state.now_playing_channel:
-                        await state.now_playing_channel.send(
-                            embed=warning("Skipped", f"Couldn't play **{track.title}**."),
-                            delete_after=15,
-                        )
+                    await self._notify(
+                        state, warning("Skipped", f"Couldn't play **{track.title}**.")
+                    )
                     continue
 
+                if not state.voice_client or not state.voice_client.is_connected():
+                    # Kicked or dropped from voice. Keep the queue so the next
+                    # !play picks it up, and fall through to the idle state:
+                    # leaving `current` set would make the player look busy.
+                    state.queue.appendleft(track)
+                    break
+
                 state.current = track
-                self._start_stream(guild_id)
+                try:
+                    self._start_stream(guild_id)
+                except Exception as exc:
+                    log.error("Could not start '%s': %s", track.title, exc, exc_info=exc)
+                    await self._notify(
+                        state, error("Playback Failed", f"Couldn't start **{track.title}**.")
+                    )
+                    break
                 self._prefetch_next(guild_id)
                 await presence(self.bot).set_music(guild_id, track.title)
                 return
@@ -722,6 +799,12 @@ class Music(commands.Cog):
             state.current = None
             await presence(self.bot).clear_music(guild_id)
             await self._schedule_timeout(guild_id)
+
+    async def _resume_if_idle(self, guild_id: int) -> None:
+        """Restart a queue left waiting by a dropped voice connection."""
+        state = self._get_state(guild_id)
+        if state.queue and not state.current:
+            await self._advance(guild_id)
 
     def _prefetch_next(self, guild_id: int) -> None:
         """Resolve the upcoming track while the current one plays.
@@ -798,7 +881,8 @@ class Music(commands.Cog):
 
         async def _timeout():
             await asyncio.sleep(VOICE_TIMEOUT)
-            if state.voice_client and not state.voice_client.is_playing():
+            # `current` is also set while paused or between tracks.
+            if state.voice_client and not state.current:
                 await state.voice_client.disconnect()
                 state.voice_client = None
                 log.info("Auto-disconnected from voice in guild %d (timeout)", guild_id)
@@ -859,6 +943,7 @@ class Music(commands.Cog):
         state.now_playing_channel = ctx.channel
 
         if len(state.queue) >= QUEUE_MAX_SIZE:
+            await self._resume_if_idle(ctx.guild.id)
             msg = await ctx.send(embed=warning("Queue Full", f"Max {QUEUE_MAX_SIZE} songs allowed."))
             self.bot.loop.create_task(self._autoclean(ctx.message, msg))
             return
@@ -880,11 +965,13 @@ class Music(commands.Cog):
             return
 
         was_idle = not state.current and not state.voice_client.is_playing()
+        # Tracks left over from a dropped connection play before new ones.
+        starts_now = was_idle and not state.queue
         added, dropped = self._enqueue(state, tracks)
 
         if name is None:                       # single song
             track = tracks[0]
-            if was_idle:
+            if starts_now:
                 await self._advance(ctx.guild.id)   # posts the player message itself
                 self.bot.loop.create_task(self._autoclean(ctx.message))
                 return
@@ -905,8 +992,9 @@ class Music(commands.Cog):
                 embed.add_field(name="Up Next", value=preview[:1024], inline=False)
             embed.set_footer(text=f"Requested by {ctx.author.display_name}")
             msg = await ctx.send(embed=embed)
-            if was_idle:
-                await self._advance(ctx.guild.id)
+
+        if was_idle:
+            await self._advance(ctx.guild.id)
 
         self.bot.loop.create_task(self._autoclean(ctx.message, msg))
 
@@ -953,14 +1041,13 @@ class Music(commands.Cog):
     @commands.command(name="skip", aliases=["s", "next"])
     async def skip(self, ctx: commands.Context) -> None:
         """Skip the current song."""
-        state = self._get_state(ctx.guild.id)
-        if not state.voice_client or not state.voice_client.is_playing():
+        skipped = self._skip(ctx.guild.id)
+        if skipped is None:
             msg = await ctx.send(embed=warning("Not Playing", "Nothing is playing right now."))
             self.bot.loop.create_task(self._autoclean(ctx.message, msg))
             return
 
-        state.voice_client.stop()   # triggers _play_next via after-callback
-        msg = await ctx.send(embed=success("Skipped", f"Skipped **{state.current.title}**"))
+        msg = await ctx.send(embed=success("Skipped", f"Skipped **{skipped.title}**"))
         self.bot.loop.create_task(self._autoclean(ctx.message, msg))
 
     # ------------------------------------------------------------------
@@ -1013,25 +1100,11 @@ class Music(commands.Cog):
             self.bot.loop.create_task(self._autoclean(ctx.message, msg))
             return
 
-        embed = discord.Embed(title="🎶  Music Queue", color=0x9B59B6)
-
-        if state.current:
-            embed.add_field(
-                name="▶  Now Playing",
-                value=f"[{state.current.title}]({state.current.webpage}) — {state.current.duration}",
-                inline=False,
-            )
-
-        lines = []
-        for i, track in enumerate(state.queue, 1):
-            lines.append(f"`{i}.` [{track.title}]({track.webpage}) — {track.duration} — {track.requester.mention}")
-            if i >= 15:
-                lines.append(f"… and {len(state.queue) - 15} more")
-                break
-
-        if lines:
-            embed.add_field(name="Up Next", value="\n".join(lines), inline=False)
-
+        embed = discord.Embed(
+            title="🎶  Music Queue",
+            description=_queue_description(state),
+            color=0x9B59B6,
+        )
         msg = await ctx.send(embed=embed)
         self.bot.loop.create_task(self._autoclean(ctx.message, msg))
 
@@ -1145,14 +1218,22 @@ async def queue_this_message(interaction: discord.Interaction, message: discord.
         await interaction.followup.send("Nothing playable in that message.", ephemeral=True)
         return
 
+    if len(state.queue) >= QUEUE_MAX_SIZE:
+        await music_cog._resume_if_idle(guild_id)
+        await interaction.followup.send(
+            f"Queue is full — max {QUEUE_MAX_SIZE} songs.", ephemeral=True
+        )
+        return
+
     was_idle = not state.current and not state.voice_client.is_playing()
+    starts_now = was_idle and not state.queue
     state.now_playing_channel = state.now_playing_channel or interaction.channel
     added, dropped = music_cog._enqueue(state, tracks)
 
     if name is None:
         reply = (
             f"Now playing **{tracks[0].title}**."
-            if was_idle
+            if starts_now
             else f"Queued **{tracks[0].title}** (position #{len(state.queue)})."
         )
     else:

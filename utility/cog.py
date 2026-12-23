@@ -14,7 +14,6 @@ Features:
 
 from __future__ import annotations
 
-import datetime
 import logging
 from typing import Optional
 
@@ -32,7 +31,7 @@ class Utility(commands.Cog):
 
     def __init__(self, bot: commands.Bot) -> None:
         self.bot        = bot
-        self._start_time = datetime.datetime.utcnow()
+        self._start_time = discord.utils.utcnow()
 
     # ── !ping ─────────────────────────────────────────────────────────────────
 
@@ -54,7 +53,7 @@ class Utility(commands.Cog):
     @commands.command(name="uptime")
     async def uptime(self, ctx: commands.Context) -> None:
         """Show how long the bot has been online."""
-        delta = datetime.datetime.utcnow() - self._start_time
+        delta = discord.utils.utcnow() - self._start_time
         hours, rem = divmod(int(delta.total_seconds()), 3600)
         mins,  sec = divmod(rem, 60)
         embed = discord.Embed(
