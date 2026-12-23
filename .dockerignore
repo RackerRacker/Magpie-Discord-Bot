@@ -2,7 +2,7 @@
 #
 # Secrets are kept OUT of the image. Anyone who gets a copy of an image can
 # read every file baked into it, so pass them in at run time instead:
-#     docker run --env-file .env scooby
+#     docker run --env-file .env magpie
 # or use docker-compose.yml, which does that for you.
 .env
 *.env

@@ -1,6 +1,6 @@
-# 🤖 Discord + Minecraft Bot
+# 🐦‍⬛ Magpie
 
-A modular Discord bot built with **discord.py**, featuring a full music system (via **yt-dlp**),
+Music, Announcements, Games, Playlists, Info, Etc. — a modular Discord bot built with **discord.py**, featuring a full music system (via **yt-dlp**),
 live Minecraft server monitoring (**mcstatus** + **mcrcon**), a Discord↔MC chat bridge, and rich
 utility commands — all organised into separate Cogs.
 
@@ -107,8 +107,8 @@ Docker, pass it in at run time:
 docker compose up -d --build
 ```
 
-(or `docker build -f dockerFile.txt -t scooby .` then
-`docker run -d --env-file .env scooby`). If `DISCORD_TOKEN` is missing the
+(or `docker build -f dockerFile.txt -t magpie .` then
+`docker run -d --env-file .env magpie`). If `DISCORD_TOKEN` is missing the
 bot exits straight away with a message saying so.
 
 Each secret can also be supplied as a file instead of a variable — set
@@ -246,14 +246,13 @@ the rotation so something true turns up alongside the jokes:
 ```
 Listening to  Never Gonna Give You Up     ← while playing
 Watching  3/20 players online             ← idle rotation
-Playing  hide and seek with creepers
-Listening to  suspicious noises in the walls
-Watching  Shaggy's fridge raid
-Playing  detective (try !help)
-Listening to  the Mystery Machine idling
-Watching  sunset over spawn
-Playing  fetch with a skeleton
-Competing in  the Scooby Snack eating contest
+Listening to  the dawn chorus
+Watching  nervous cyclists
+Playing  swooping season (try !help)
+Watching  your shiny things
+Playing  hard to get with a hot chip
+Listening to  warbles from the gum tree
+Competing in  the backyard singing contest
 ```
 
 Edit `PRESENCE_IDLE_MESSAGES` in `config.py` to change them. Each entry is
@@ -261,8 +260,8 @@ Edit `PRESENCE_IDLE_MESSAGES` in `config.py` to change them. Each entry is
 `competing`. Two things to know when writing lines:
 
 * **Discord doesn't always show the verb.** The profile card renders the bare
-  name, so `("watching", "for Scooby Snacks")` shows up as *"for Scooby
-  Snacks"* — a fragment. Write text that reads on its own *and* with the verb.
+  name, so `("watching", "for hot chips")` shows up as *"for hot
+  chips"* — a fragment. Write text that reads on its own *and* with the verb.
 * **Discord supplies the "in" for `competing`**, so write `("competing", "the
   race")`, not `("competing", "in the race")`.
 

@@ -2,7 +2,7 @@
 #     docker compose up -d --build
 # Secrets come from .env next to this file; they are never baked into the image.
 services:
-  scooby:
+  magpie:
     build:
       context: .
       dockerfile: dockerFile.txt

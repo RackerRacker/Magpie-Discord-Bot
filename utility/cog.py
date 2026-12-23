@@ -223,7 +223,7 @@ class Utility(commands.Cog):
 
         # Main help overview
         embed = discord.Embed(
-            title="🤖  Bot Help",
+            title="🐦‍⬛  Magpie Help",
             description=(
                 f"Prefix: `{prefix}`\n"
                 f"Use `{prefix}help <module>` for details on a module.\n"
@@ -273,7 +273,7 @@ class Utility(commands.Cog):
                 ),
                 inline=False,
             )
-        embed.set_footer(text="MC + Discord Bot  •  Powered by discord.py & yt-dlp")
+        embed.set_footer(text="Magpie  •  Powered by discord.py & yt-dlp")
         await ctx.send(embed=embed)
 
 

@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════════════════════╗
-║              DISCORD + MINECRAFT BOT  —  main.py             ║
+║                      MAGPIE  —  main.py                      ║
 ║  Entry-point: loads all Cogs and starts the bot.             ║
 ╚══════════════════════════════════════════════════════════════╝
 """

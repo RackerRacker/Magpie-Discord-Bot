@@ -210,23 +210,22 @@ PRESENCE_ENABLED: bool = os.getenv("PRESENCE_ENABLED", "true").lower() != "false
 #
 #   IMPORTANT — write text that reads on its own. Discord does NOT always
 #   show the verb: the profile card displays the bare name, so a line like
-#   ("watching", "for Scooby Snacks") reads "for Scooby Snacks" there, which
+#   ("watching", "for hot chips") reads "for hot chips" there, which
 #   is a fragment. Every line below works both ways:
-#       "Shaggy's fridge raid"  /  "Watching Shaggy's fridge raid"
+#       "your shiny things"  /  "Watching your shiny things"
 #   Also note Discord supplies the "in" for competing, so write "the race",
 #   not "in the race".
 #
 #   When the Minecraft server is up, its player count joins this rotation,
 #   so the status line alternates between jokes and something real.
 PRESENCE_IDLE_MESSAGES: list[tuple[str, str]] = [
-    ("playing",   "hide and seek with creepers"),
-    ("listening", "suspicious noises in the walls"),
-    ("watching",  "Shaggy's fridge raid"),
-    ("playing",   "detective (try !help)"),
-    ("listening", "the Mystery Machine idling"),
-    ("watching",  "sunset over spawn"),
-    ("playing",   "fetch with a skeleton"),
-    ("competing", "the Scooby Snack eating contest"),
+    ("listening", "the dawn chorus"),
+    ("watching",  "nervous cyclists"),
+    ("playing",   "swooping season (try !help)"),
+    ("watching",  "your shiny things"),
+    ("playing",   "hard to get with a hot chip"),
+    ("listening", "warbles from the gum tree"),
+    ("competing", "the backyard singing contest"),
 ]
 
 # Minutes between idle rotations. Discord rate-limits presence updates, so
@@ -234,7 +233,7 @@ PRESENCE_IDLE_MESSAGES: list[tuple[str, str]] = [
 PRESENCE_ROTATE_MINUTES: int = int(os.getenv("PRESENCE_ROTATE_MINUTES", "10"))
 
 # Last-resort text if PRESENCE_IDLE_MESSAGES is emptied out
-PRESENCE_DEFAULT_TEXT: str = os.getenv("PRESENCE_DEFAULT_TEXT", "Minecraft | !help")
+PRESENCE_DEFAULT_TEXT: str = os.getenv("PRESENCE_DEFAULT_TEXT", "your shiny things | !help")
 
 
 # ══════════════════════════════════════════════════════════════════════════════

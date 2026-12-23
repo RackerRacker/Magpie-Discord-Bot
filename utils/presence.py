@@ -1,12 +1,12 @@
 """
-utils/presence.py  —  Bot presence (the status line under Scooby's name)
+utils/presence.py  —  Bot presence (the status line under Magpie's name)
 ═══════════════════════════════════════════════════════════════
 Keeps the bot's Discord activity describing what it's actually doing:
 
     🎵 playing   →  "Listening to  Never Gonna Give You Up"
     ⛏ idle       →  "Watching  3/20 on the server"
-                 →  "Watching  for Scooby Snacks"
-                 →  "Playing  hide and seek with creepers"
+                 →  "Watching  nervous cyclists"
+                 →  "Listening to  the dawn chorus"
 
 Idle lines rotate every PRESENCE_ROTATE_MINUTES. The Minecraft player
 count joins that rotation while the server is up, so the status line
