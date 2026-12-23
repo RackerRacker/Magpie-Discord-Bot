@@ -115,6 +115,23 @@ docker compose up -d --build
 `docker run -d --env-file .env magpie`). If `DISCORD_TOKEN` is missing the
 bot exits straight away with a message saying so.
 
+**Already running it as a Portainer stack?** Don't also run `docker compose up`.
+Compose treats the two as separate projects, so you'd get a second bot signed in
+with the same token. Update the stack instead:
+
+1. Get the latest code on the server and rebuild the image under the name the
+   stack uses:
+
+   ```bash
+   docker build -f dockerFile.txt -t scooby_bot:latest .
+   ```
+
+2. In Portainer, press **Update the stack**. Leave the re-pull image option off,
+   because the image exists only on your server.
+
+The stack also needs a volume for `/app/data`; see
+[Friends & Games](#-friends--games).
+
 Each secret can also be supplied as a file instead of a variable — set
 `DISCORD_TOKEN_FILE=/path/to/file`, or mount a Docker secret at
 `/run/secrets/discord_token` (lower-case name). The full set of settings
@@ -134,23 +151,6 @@ RCON_PASSWORD=super_secret_password
 
 # Full path to latest.log  (leave blank to disable log parsing)
 MC_LOG_PATH=/opt/minecraft/logs/latest.log
-
-# ── AI ──
-AI_PROVIDER=ollama              # ollama (free, self-hosted) | anthropic (paid)
-
-# Free backend — the Mac Mini running `ollama serve` (see the AI section below)
-OLLAMA_HOST=192.168.0.60        # its LAN IP — reserve it in your router
-OLLAMA_MODEL=llama3.1:8b        # must match what you `ollama pull`-ed
-
-# Paid backend — only needed if AI_PROVIDER=anthropic
-# ANTHROPIC_API_KEY=sk-ant-...
-# AI_MODEL=claude-opus-5        # or claude-sonnet-5 / claude-haiku-4-5
-
-AI_MAX_TOKENS=4000              # ceiling on one reply
-AI_TIMEOUT=180                  # seconds to wait — local models can be slow
-AI_MAX_INPUT_CHARS=12000        # prompt size cap; keep <= the model's context
-AI_HISTORY_TURNS=8              # exchanges remembered per channel
-AI_ALLOWED_CHANNEL_IDS=         # comma-separated; blank = every channel
 ```
 
 **How to find IDs**: In Discord, go to **User Settings → Advanced** and enable
@@ -404,104 +404,6 @@ volumes:
 | `!bridge on` | *(Admin)* Enable Discord→MC forwarding |
 | `!bridge off` | *(Admin)* Disable forwarding |
 | `!bridge say <msg>` | *(Admin)* Send a message directly to MC |
-
----
-
-## 🧠 AI Commands
-
-| Command | Description |
-|---------|-------------|
-| `!ask <question>` | Ask the AI anything (aliases: `!ai`, `!claude`) |
-| `@BotName <question>` | Same thing, without the command |
-| `!summarize [n]` | Summarise the last n messages — default 50, max 200 (`!tldr`, `!recap`) |
-| `!aireset` | Forget this channel's conversation history (`!forget`) |
-| `!aiinfo` | Show the backend, model, and whether it's reachable |
-
-Two backends, picked with `AI_PROVIDER` in `.env`:
-
-| | `ollama` (default) | `anthropic` |
-|---|---|---|
-| Cost | **Free** | Paid per token |
-| Runs on | Your Mac Mini | Anthropic's servers |
-| Needs | That Mac awake + `ollama serve` | API credits |
-| Privacy | Nothing leaves your LAN | Sent to Anthropic |
-
-> A **claude.ai Pro/Max subscription does not cover API use** — the Anthropic
-> backend needs separate credits from console.anthropic.com.
-
-### Setting up the free backend (Ollama on the Mac Mini)
-
-**1. Install Ollama on the Mac Mini** — download from [ollama.com/download](https://ollama.com/download),
-or `brew install ollama`.
-
-**2. Pick a model to match the hardware.** Run `system_profiler SPHardwareDataType | grep -E "Chip|Processor|Memory"`
-on the Mac to see what you've got, then:
-
-| That Mac Mini | Pull this | Expect |
-|---|---|---|
-| Apple Silicon (M1/M2/M4), 16 GB+ | `llama3.1:8b` | ~20–40 tok/s — good answers, feels fine in chat |
-| Apple Silicon, 8 GB | `llama3.2:3b` | ~30–50 tok/s — quick, simpler answers |
-| Intel, 16 GB+ | `llama3.2:3b` | ~5–10 tok/s — CPU only, noticeably slow |
-| Intel, 8 GB | `qwen2.5:1.5b` | Usable, but expect basic answers |
-
-```bash
-ollama pull llama3.1:8b     # substitute your row
-```
-
-**3. Let it listen on the LAN and stay loaded.** By default Ollama binds to
-localhost only and unloads the model after 5 minutes — both need changing
-since the bot is on another machine:
-
-```bash
-launchctl setenv OLLAMA_HOST "0.0.0.0"
-launchctl setenv OLLAMA_KEEP_ALIVE "-1"
-launchctl setenv OLLAMA_CONTEXT_LENGTH "8192"
-```
-
-Then restart Ollama (quit the menu-bar app and reopen it, or `ollama serve`).
-
-**4. Stop the Mac sleeping**, or the bot will get "AI Offline" whenever nobody's
-touched it:
-
-```bash
-sudo pmset -a sleep 0 disablesleep 1
-```
-
-**5. Give it a fixed address.** Reserve the Mac's IP in your router's DHCP
-settings — if it drifts, the bot loses the backend.
-
-**6. Point the bot at it** in `.env`:
-
-```env
-AI_PROVIDER=ollama
-OLLAMA_HOST=192.168.0.60      # the Mac Mini's LAN IP
-OLLAMA_MODEL=llama3.1:8b      # must match what you pulled
-```
-
-Verify from the bot's machine before starting it:
-
-```bash
-curl http://192.168.0.60:11434/v1/models
-```
-
-That should list your model. If it hangs, step 3 or a firewall is the cause.
-Then run the bot and check `!aiinfo` — it shows 🟢 when the Mac is answering.
-
-> **Don't port-forward 11434 to the internet.** Ollama has no authentication —
-> anyone who can reach it can use it. LAN only.
-
-**Notes**
-
-- Each channel keeps its own short conversation memory (`AI_HISTORY_TURNS`
-  exchanges, in memory only — a restart or `!aireset` clears it).
-- `!ask` has a 5 s per-user cooldown; `!summarize` a 15 s per-channel cooldown.
-- The first question after a restart is slow — the model is loading into RAM.
-  `OLLAMA_KEEP_ALIVE=-1` (step 3) stops that recurring.
-- `AI_MAX_INPUT_CHARS` caps how much text one prompt can carry. Keep it in step
-  with `OLLAMA_CONTEXT_LENGTH`, or long `!summarize` runs lose their oldest
-  messages.
-- Set `AI_ALLOWED_CHANNEL_IDS` to pen the bot into specific channels, or
-  `AI_ENABLED=false` to turn the whole cog off.
 
 ---
 

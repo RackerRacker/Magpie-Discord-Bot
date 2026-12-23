@@ -5,6 +5,7 @@
 #     docker run --env-file .env magpie
 # or use docker-compose.yml, which does that for you.
 .env
+.env.*
 *.env
 !.env.example
 secrets/
