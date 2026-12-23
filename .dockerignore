@@ -25,6 +25,9 @@ __pycache__/
 .gitignore
 .gitattributes
 
+# The bot's database lives in a volume, not the image
+data/
+
 # Logs and caches
 bot.log
 *.log

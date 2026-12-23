@@ -64,6 +64,9 @@ class MCDiscordBot(commands.Bot):
           minecraft.bridge   →  minecraft/bridge.py
           utility.cog        →  utility/cog.py
           announce.cog       →  announce/cog.py
+          quotes.cog         →  quotes/cog.py
+          freegames.cog      →  freegames/cog.py
+          gamenight.cog      →  gamenight/cog.py
 
         The two Minecraft cogs only load when MINECRAFT_ENABLED is true.
 
@@ -74,6 +77,9 @@ class MCDiscordBot(commands.Bot):
             "music.cog",
             "utility.cog",
             "announce.cog",
+            "quotes.cog",
+            "freegames.cog",
+            "gamenight.cog",
         ]
         if MINECRAFT_ENABLED:
             cogs += ["minecraft.cog", "minecraft.bridge"]
@@ -97,8 +103,8 @@ class MCDiscordBot(commands.Bot):
             self.add_view(MusicControls(music_cog))
             log.info("✅  Registered persistent music player view")
 
-        # Push the new "Queue this" context menu command (and any other
-        # app commands) to Discord. Safe to call on every startup —
+        # Push the right-click menu commands ("Queue this", "Save quote")
+        # to Discord. Safe to call on every startup —
         # Discord no-ops if nothing changed.
         try:
             synced = await self.tree.sync()
@@ -132,6 +138,13 @@ class MCDiscordBot(commands.Bot):
             await ctx.send(
                 embed=discord.Embed(
                     description=f"⚠️ Missing argument: `{error.param.name}`",
+                    color=discord.Color.orange(),
+                )
+            )
+        elif isinstance(error, commands.NoPrivateMessage):
+            await ctx.send(
+                embed=discord.Embed(
+                    description="⚠️ That only works in a server, not in a DM.",
                     color=discord.Color.orange(),
                 )
             )

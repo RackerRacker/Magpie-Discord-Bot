@@ -68,6 +68,7 @@ class Utility(commands.Cog):
     # ── !status ───────────────────────────────────────────────────────────────
 
     @commands.command(name="status")
+    @commands.guild_only()
     async def status(self, ctx: commands.Context) -> None:
         """
         Show a combined health embed:
@@ -88,6 +89,7 @@ class Utility(commands.Cog):
     # ── !serverinfo ───────────────────────────────────────────────────────────
 
     @commands.command(name="serverinfo", aliases=["si"])
+    @commands.guild_only()
     async def server_info(self, ctx: commands.Context) -> None:
         """Show detailed information about this Discord server."""
         g = ctx.guild
@@ -199,7 +201,7 @@ class Utility(commands.Cog):
 
     @commands.command(name="help", aliases=["commands", "h"])
     async def help_menu(self, ctx: commands.Context, cog_name: Optional[str] = None) -> None:
-        """Show the help menu.  Usage: !help [music | minecraft | utility | bridge]"""
+        """Show the help menu.  Usage: !help [music | announce | quotes | freegames | gamenight | utility]"""
         prefix = COMMAND_PREFIX
 
         if cog_name:
@@ -243,6 +245,15 @@ class Utility(commands.Cog):
             name="📢  Daily Brief",
             value=(
                 f"`{prefix}weather` `{prefix}news` `{prefix}announce` `{prefix}nextbrief`"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="🎲  Friends & Games",
+            value=(
+                f"`{prefix}quote` `{prefix}quotes` `{prefix}delquote`\n"
+                f"`{prefix}freegames` `{prefix}gamenight`\n"
+                "*Right-click a message → Apps → **Save quote** to keep it*"
             ),
             inline=False,
         )

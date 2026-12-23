@@ -162,7 +162,8 @@ DISCORD_INTEGRATION_CHANNEL_ID: int = int(
 QUEUE_MAX_SIZE: int = 50
 
 # Volume (0–100).  Users can override with !volume <n>
-DEFAULT_VOLUME: int = 50
+# 100 is the source's full loudness, which is a lot in a voice channel.
+DEFAULT_VOLUME: int = 25
 
 # Seconds of inactivity before the bot auto-disconnects from voice
 VOICE_TIMEOUT: int = 300
@@ -206,7 +207,7 @@ PRESENCE_ENABLED: bool = os.getenv("PRESENCE_ENABLED", "true").lower() != "false
 
 # ◀ EDIT ▶  Idle lines, cycled every PRESENCE_ROTATE_MINUTES.
 #   Each entry is (verb, text). Valid verbs: playing, watching, listening,
-#   competing.
+#   competing, custom. "custom" shows the text alone, with no verb.
 #
 #   IMPORTANT — write text that reads on its own. Discord does NOT always
 #   show the verb: the profile card displays the bare name, so a line like
@@ -226,6 +227,7 @@ PRESENCE_IDLE_MESSAGES: list[tuple[str, str]] = [
     ("playing",   "hard to get with a hot chip"),
     ("listening", "warbles from the gum tree"),
     ("competing", "the backyard singing contest"),
+    ("custom",    "Swooping your ass"),
 ]
 
 # Minutes between idle rotations. Discord rate-limits presence updates, so
@@ -303,6 +305,27 @@ NEWS_TOPICS: dict[str, tuple[str, str]] = {
 
 # Headlines shown per topic
 NEWS_ARTICLES_PER_TOPIC: int = 5
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 3e.  QUOTES, FREE GAMES AND GAME NIGHTS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Folder for the bot's database (saved quotes, game nights, games announced).
+# In Docker this must be a volume, or every rebuild starts from nothing.
+DATA_DIR: str = os.getenv("DATA_DIR", "data")
+
+# Post when a game goes free on Epic or Steam. Source: gamerpower.com, no key.
+FREEGAMES_ENABLED: bool = os.getenv("FREEGAMES_ENABLED", "true").lower() != "false"
+
+# Channel for those posts. 0 = the same place as the daily brief.
+FREEGAMES_CHANNEL_ID: int = int(os.getenv("FREEGAMES_CHANNEL_ID", "0"))
+
+# Hours between checks
+FREEGAMES_CHECK_HOURS: int = int(os.getenv("FREEGAMES_CHECK_HOURS", "3"))
+
+# How long a game night's Discord event lasts (Discord requires an end time)
+GAMENIGHT_EVENT_HOURS: int = 3
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -427,6 +450,9 @@ class Colors:
     LEAVE       = 0xE67E22   # amber
     ACHIEVEMENT = 0xF1C40F   # gold
     BRIDGE      = 0x34495E   # dark-grey
+    QUOTE       = 0xF1C40F   # gold
+    FREE_GAME   = 0x2ECC71   # green
+    GAME_NIGHT  = 0x5865F2   # blurple
     STATUS      = 0x2C3E50   # navy
     AI          = 0xD97757   # claude clay
 

@@ -16,14 +16,18 @@ discord_bot/
 ├── .env.example          # template — copy to .env and fill in
 ├── .env                  # your secrets (gitignored, never commit)
 ├── docker-compose.yml    # runs the bot with .env passed in at run time
-├── cogs/
-│   ├── music.py          # 🎵 Music system (play, skip, stop, queue, …)
-│   ├── minecraft.py      # ⛏️  MC monitoring + background polling task
-│   ├── utility.py        # 🔧 Status, cleanup, help, ping, userinfo, …
-│   └── bridge.py         # 🌉 Discord ↔ Minecraft chat forwarding
-├── ai/
-│   └── cog.py            # 🧠 Claude-powered chat, Q&A and summaries
+├── music/                # 🎵 Playback, queue, playlists, player buttons
+├── announce/             # 📢 Daily weather and news brief
+├── quotes/               # 💬 Quote book
+├── freegames/            # 🎁 Free game alerts
+├── gamenight/            # 🎲 Game night votes and events
+├── minecraft/            # ⛏️  MC monitoring and the chat bridge (off by default)
+├── utility/              # 🔧 Status, cleanup, help, ping, userinfo, …
+├── tests/                # Offline tests: python -m unittest
 └── utils/
+    ├── store.py          # The database (quotes, game nights)
+    ├── guilds.py         # Admin checks and where scheduled posts go
+    ├── presence.py       # The status line
     └── embeds.py         # Shared embed factory (all Discord Embeds live here)
 ```
 
@@ -173,7 +177,7 @@ python main.py
 | `!stop` | Stop playback and clear the queue |
 | `!pause` / `!resume` | Pause or resume playback |
 | `!queue` | Show the current queue |
-| `!volume <0-100>` | Set the volume |
+| `!volume <0-100>` | Set the volume (starts at 25; 100 is full loudness) |
 | `!loop` | Toggle looping the current track |
 | `!nowplaying` | Show what's currently playing |
 | `!leave` | Disconnect from voice |
@@ -190,6 +194,15 @@ python main.py
 | Spotify **playlist** | — | Blocked by Spotify — see below |
 
 Notes:
+
+* Once people are listening, only they can control playback, by button or by
+  command. `!play` from another channel won't pull the bot away from them.
+* The first song takes 5–10 seconds to start, because YouTube refuses a new
+  audio link for the first few seconds. Later songs are prepared in advance.
+* Links must be to a music or video site. Direct file links and addresses on
+  the bot's own network are refused.
+* If songs stop playing, raise the `yt-dlp` version in `requirements.txt` and
+  rebuild. YouTube changes often and old versions stop working.
 
 * `!play` expands a playlist link on its own. A *video* link that merely
   carries a list (`/watch?v=X&list=Y`) plays just that video — use
@@ -253,11 +266,12 @@ Watching  your shiny things
 Playing  hard to get with a hot chip
 Listening to  warbles from the gum tree
 Competing in  the backyard singing contest
+Swooping your ass                         ← custom: no verb
 ```
 
 Edit `PRESENCE_IDLE_MESSAGES` in `config.py` to change them. Each entry is
 `(verb, text)` where the verb is `playing`, `watching`, `listening` or
-`competing`. Two things to know when writing lines:
+`competing`, or `custom` to show the text alone. Two things to know when writing lines:
 
 * **Discord doesn't always show the verb.** The profile card renders the bare
   name, so `("watching", "for hot chips")` shows up as *"for hot
@@ -325,6 +339,45 @@ time and where it will land. Scheduling uses `discord.ext.tasks` with a
 timezone-aware time, so it handles DST by itself. The brief spans two messages: Google News redirect
 URLs run ~450 characters each, which overruns Discord's 6000-character
 per-message budget, so embeds are packed across messages automatically.
+
+---
+
+## 🎲 Friends & Games
+
+| Command | Description |
+|---------|-------------|
+| Right-click a message → Apps → **Save quote** | Add it to the quote book |
+| `!quote [@user \| number \| words]` | Bring back a matching quote, or a random one |
+| `!quotes` | Who has been quoted the most |
+| `!delquote <number>` | Remove a quote you said or saved (admins: any) |
+| `!freegames` | What's free on Epic and Steam right now |
+| `!gamenight` | Start a vote on what to play and when |
+
+**Quotes** can only be brought up by someone who can read the channel they
+came from.
+
+**Free games** are checked every 3 hours and new ones are posted in the daily
+brief's channel, or in `FREEGAMES_CHANNEL_ID`. The first check only takes note
+of what's already free. `FREEGAMES_ENABLED=false` turns the posts off. Data
+comes from [GamerPower](https://www.gamerpower.com), no key needed.
+
+**Game nights** accept times like `fri 8pm`, `tomorrow 19:30` or `27 dec 8pm`,
+in `ANNOUNCE_TIMEZONE`. When voting closes the bot announces the winner, pings
+everyone who can make it and creates a server event. The event needs the
+**Create Events** permission; without it the announcement still goes out.
+
+**Keep the data.** Quotes, open votes and the list of games already posted live
+in `/app/data`. `docker-compose.yml` mounts a volume there. If you run the
+container another way, such as a Portainer stack, add one yourself or every
+rebuild erases them:
+
+```yaml
+    volumes:
+      - magpie-data:/app/data
+
+volumes:
+  magpie-data:
+```
 
 ---
 

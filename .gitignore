@@ -15,6 +15,9 @@ env/
 dist/
 build/
 
+# The bot's database (quotes, game nights)
+data/
+
 # Logs
 bot.log
 *.log

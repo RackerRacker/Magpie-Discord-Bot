@@ -55,6 +55,7 @@ _VERBS = {
     "watching":  discord.ActivityType.watching,
     "listening": discord.ActivityType.listening,
     "competing": discord.ActivityType.competing,
+    "custom":    discord.ActivityType.custom,       # the text alone, no verb
 }
 
 
@@ -135,15 +136,20 @@ class Presence:
         if desired == self._applied:
             return          # nothing changed — don't spend a rate-limit slot
 
-        kind, name = desired
+        kind, name = discord.ActivityType(desired[0]), desired[1]
+        if kind is discord.ActivityType.custom:
+            activity = discord.CustomActivity(name=name)
+        else:
+            activity = discord.Activity(type=kind, name=name)
+
         try:
-            await self.bot.change_presence(
-                activity=discord.Activity(type=discord.ActivityType(kind), name=name)
-            )
+            await self.bot.change_presence(activity=activity)
             self._applied = desired
-            log.debug("Presence → %s %s", discord.ActivityType(kind).name, name)
-        except discord.HTTPException as exc:
-            # A failed status line should never take a command down with it.
+            log.debug("Presence → %s %s", kind.name, name)
+        except Exception as exc:
+            # A failed status line should never take a command, the player or
+            # the rotation down with it. A closing gateway socket raises plain
+            # connection errors here rather than discord ones.
             log.warning("Could not update presence: %s", exc)
 
     async def refresh(self) -> None:

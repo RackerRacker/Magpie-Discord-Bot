@@ -56,6 +56,7 @@ from config import (
     WEATHER_UNITS,
 )
 from utils.embeds import error, info
+from utils.guilds import resolve_destinations
 
 log = logging.getLogger("bot.announce")
 
@@ -64,6 +65,9 @@ GOOGLE_NEWS_URL = "https://news.google.com/rss/search"
 
 # Google News serves a generic page to unknown clients.
 _USER_AGENT = "Mozilla/5.0 (compatible; DiscordBot/1.0)"
+
+# Waits before retrying a post that failed on a connection error.
+SEND_RETRY_DELAYS = (10, 60)
 
 HTTP_TIMEOUT = aiohttp.ClientTimeout(total=20)
 
@@ -327,42 +331,9 @@ class Announce(commands.Cog):
 
     # ── Destination ──────────────────────────────────────────────────────────
 
-    @staticmethod
-    def _can_post(channel: discord.TextChannel) -> bool:
-        perms = channel.permissions_for(channel.guild.me)
-        # Embed Links matters as much as Send Messages: without it the brief
-        # posts as an empty message.
-        return perms.send_messages and perms.embed_links
-
-    def resolve_destinations(self) -> list[discord.TextChannel]:
-        """Where the daily brief goes.
-
-        With ANNOUNCE_CHANNEL_ID set, that channel and nothing else. With it
-        left at 0, each guild's default (system) channel, falling back to the
-        first text channel the bot can actually post in.
-        """
-        if ANNOUNCE_CHANNEL_ID:
-            channel = self.bot.get_channel(ANNOUNCE_CHANNEL_ID)
-            if channel is None:
-                log.error(
-                    "Announcement channel %s not found — check ANNOUNCE_CHANNEL_ID",
-                    ANNOUNCE_CHANNEL_ID,
-                )
-                return []
-            return [channel]
-
-        destinations: list[discord.TextChannel] = []
-        for guild in self.bot.guilds:
-            channel = guild.system_channel
-            if channel is None or not self._can_post(channel):
-                channel = next(
-                    (c for c in guild.text_channels if self._can_post(c)), None
-                )
-            if channel is None:
-                log.warning("No postable channel found in guild %s", guild.name)
-                continue
-            destinations.append(channel)
-        return destinations
+    def resolve_destinations(self) -> list[discord.abc.Messageable]:
+        """Where the daily brief goes: ANNOUNCE_CHANNEL_ID, or each server's default."""
+        return resolve_destinations(self.bot, ANNOUNCE_CHANNEL_ID)
 
     @property
     def session(self) -> aiohttp.ClientSession:
@@ -420,8 +391,27 @@ class Announce(commands.Cog):
         embeds = await self.build_brief()
         messages = pack_embeds(embeds)
         for batch in messages:
-            await destination.send(embeds=batch)
+            await self._send_batch(destination, batch)
         return len(messages)
+
+    async def _send_batch(
+        self, destination: discord.abc.Messageable, batch: list[discord.Embed]
+    ) -> None:
+        """Send one message, retrying connection errors.
+
+        Retrying here rather than letting the scheduler do it matters: a
+        failed run makes discord.ext.tasks wait for tomorrow's slot, then
+        post twice.
+        """
+        for delay in (*SEND_RETRY_DELAYS, None):
+            try:
+                await destination.send(embeds=batch)
+                return
+            except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+                if delay is None:
+                    raise
+                log.warning("Brief not sent (%s), retrying in %ds", exc, delay)
+                await asyncio.sleep(delay)
 
     # ── Scheduled post ───────────────────────────────────────────────────────
 
@@ -439,7 +429,7 @@ class Announce(commands.Cog):
                     "Posted daily announcement to #%s (%d message(s))",
                     getattr(channel, "name", channel.id), sent,
                 )
-            except discord.HTTPException as exc:
+            except Exception as exc:     # anything escaping here ends the schedule
                 log.error("Could not post to #%s: %s", getattr(channel, "name", channel.id), exc)
 
     @daily_announcement.before_loop
@@ -448,7 +438,7 @@ class Announce(commands.Cog):
 
     @daily_announcement.error
     async def _on_error(self, exc: BaseException) -> None:
-        # Without this the loop dies silently on an unhandled error.
+        # Only reports it: the schedule has already stopped by this point.
         log.error("Daily announcement loop errored: %s", exc, exc_info=exc)
 
     # ── Commands ─────────────────────────────────────────────────────────────
@@ -485,7 +475,7 @@ class Announce(commands.Cog):
         if not self.daily_announcement.is_running():
             await ctx.send(embed=info(
                 "Daily Brief Off",
-                "Not scheduled — set `ANNOUNCE_CHANNEL_ID` in config to enable it.",
+                "Not scheduled — set `ANNOUNCE_ENABLED=true` to turn it on.",
             ))
             return
 

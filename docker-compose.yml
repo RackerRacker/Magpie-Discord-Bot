@@ -7,4 +7,10 @@ services:
       context: .
       dockerfile: dockerFile.txt
     env_file: .env
+    # Quotes and game nights live here. Without it a rebuild erases them.
+    volumes:
+      - magpie-data:/app/data
     restart: unless-stopped
+
+volumes:
+  magpie-data:

@@ -215,3 +215,50 @@ def bridge_from_mc(player: str, content: str) -> discord.Embed:
     )
     embed.set_thumbnail(url=f"https://mc-heads.net/avatar/{player}/32")
     return embed
+
+
+# ── Quotes ───────────────────────────────────────────────────────────────────
+
+def quote_card(
+    number: int, content: str, author: str, jump_url: str, said_at: int, avatar: str = ""
+) -> discord.Embed:
+    embed = _base(
+        title=f"💬  Quote #{number}",
+        description=f"{content}\n\n— **{discord.utils.escape_markdown(author)}**, "
+                    f"<t:{said_at}:D> · [original]({jump_url})",
+        color=Colors.QUOTE,
+        thumbnail=avatar,
+        timestamp=False,
+    )
+    return embed
+
+
+# ── Free games ───────────────────────────────────────────────────────────────
+
+def free_game(
+    title: str, url: str, description: str, store: str, worth: str, ends: str, image: str
+) -> discord.Embed:
+    embed = _base(
+        title=f"🎁  {title}"[:256],
+        description=description,
+        color=Colors.FREE_GAME,
+        footer="via GamerPower.com",
+        image=image,
+        timestamp=False,
+    )
+    embed.url = url or None
+    embed.add_field(name="Where", value=store, inline=True)
+    embed.add_field(name="Usually", value=worth, inline=True)
+    embed.add_field(name="Free until", value=ends, inline=True)
+    return embed
+
+
+# ── Game night ───────────────────────────────────────────────────────────────
+
+def game_night(description: str, *, title: str = "Game Night Vote") -> discord.Embed:
+    return _base(
+        title=f"🎲  {title}",
+        description=description,
+        color=Colors.GAME_NIGHT,
+        timestamp=False,
+    )
