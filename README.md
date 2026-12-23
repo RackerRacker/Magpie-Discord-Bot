@@ -331,6 +331,10 @@ per-message budget, so embeds are packed across messages automatically.
 
 ## ⛏️ Minecraft Commands
 
+> **Off by default.** Set `MINECRAFT_ENABLED=true` in `.env` and restart to turn
+> on these commands, the server monitor and the chat bridge. While off, the bot
+> never contacts a Minecraft server and `!help` leaves these commands out.
+
 | Command | Description |
 |---------|-------------|
 | `!mcstatus` | Rich embed with server status, version, player list, TPS |

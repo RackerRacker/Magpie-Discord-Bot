@@ -21,7 +21,7 @@ from typing import Optional
 import discord
 from discord.ext import commands
 
-from config import ADMIN_ROLE_IDS, CLEANUP_MAX_MESSAGES, COMMAND_PREFIX
+from config import ADMIN_ROLE_IDS, CLEANUP_MAX_MESSAGES, COMMAND_PREFIX, MINECRAFT_ENABLED
 from utils.embeds import discord_server_status, error, info, success, warning
 
 log = logging.getLogger("bot.utility")
@@ -73,7 +73,7 @@ class Utility(commands.Cog):
         """
         Show a combined health embed:
           • Discord server member count, channels, boost level, online members
-          • Minecraft server online status (queries the MC cog if loaded)
+          • Minecraft server online status (only when MINECRAFT_ENABLED)
         """
         async with ctx.typing():
             # Discord side
@@ -83,7 +83,7 @@ class Utility(commands.Cog):
             mc_cog = self.bot.get_cog("Minecraft")
             if mc_cog:
                 await mc_cog.mc_status_cmd(ctx)
-            else:
+            elif MINECRAFT_ENABLED:      # should be loaded but isn't
                 await ctx.send(embed=warning("MC Status", "Minecraft cog is not loaded."))
 
     # ── !serverinfo ───────────────────────────────────────────────────────────
@@ -247,14 +247,15 @@ class Utility(commands.Cog):
             ),
             inline=False,
         )
-        embed.add_field(
-            name="⛏️  Minecraft",
-            value=(
-                f"`{prefix}mcstatus` `{prefix}tps` `{prefix}players`\n"
-                f"`{prefix}rcon` *(admin)*"
-            ),
-            inline=False,
-        )
+        if self.bot.get_cog("Minecraft"):
+            embed.add_field(
+                name="⛏️  Minecraft",
+                value=(
+                    f"`{prefix}mcstatus` `{prefix}tps` `{prefix}players`\n"
+                    f"`{prefix}rcon` *(admin)*"
+                ),
+                inline=False,
+            )
         embed.add_field(
             name="🔧  Utility",
             value=(
@@ -264,14 +265,15 @@ class Utility(commands.Cog):
             ),
             inline=False,
         )
-        embed.add_field(
-            name="🌉  Bridge",
-            value=(
-                f"`{prefix}bridge on/off` — toggle Discord→MC bridge\n"
-                f"*(Messages in the bridge channel are forwarded automatically)*"
-            ),
-            inline=False,
-        )
+        if self.bot.get_cog("Bridge"):
+            embed.add_field(
+                name="🌉  Bridge",
+                value=(
+                    f"`{prefix}bridge on/off` — toggle Discord→MC bridge\n"
+                    f"*(Messages in the bridge channel are forwarded automatically)*"
+                ),
+                inline=False,
+            )
         embed.set_footer(text="MC + Discord Bot  •  Powered by discord.py & yt-dlp")
         await ctx.send(embed=embed)
 

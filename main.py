@@ -17,6 +17,7 @@ from config import (
     COMMAND_PREFIX,
     LOG_CHANNEL_ID,
     INTENTS_CONFIG,
+    MINECRAFT_ENABLED,
 )
 from music.cog import MusicControls
 from utils.presence import presence
@@ -64,16 +65,21 @@ class MCDiscordBot(commands.Bot):
           utility.cog        →  utility/cog.py
           announce.cog       →  announce/cog.py
 
+        The two Minecraft cogs only load when MINECRAFT_ENABLED is true.
+
         A cog that fails to load is logged and skipped so the rest of the
         bot still comes up.
         """
         cogs = [
             "music.cog",
-            "minecraft.cog",
-            "minecraft.bridge",
             "utility.cog",
             "announce.cog",
         ]
+        if MINECRAFT_ENABLED:
+            cogs += ["minecraft.cog", "minecraft.bridge"]
+        else:
+            log.info("Minecraft features disabled (MINECRAFT_ENABLED is not true)")
+
         for cog in cogs:
             try:
                 await self.load_extension(cog)

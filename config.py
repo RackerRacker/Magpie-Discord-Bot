@@ -100,6 +100,11 @@ INTENTS_CONFIG: dict = {
 #   Discord Integration mod (ErdbeerbaerLP).  Our bot only uses mcstatus
 #   for server health polling and mcrcon for admin commands.
 
+# Master switch for everything Minecraft: status polling, RCON commands and the
+# chat bridge. Off by default; set MINECRAFT_ENABLED=true in .env once there is
+# a server to talk to.
+MINECRAFT_ENABLED: bool = os.getenv("MINECRAFT_ENABLED", "false").strip().lower() == "true"
+
 # ◀ EDIT ▶
 MC_SERVER_IP: str   = os.getenv("MC_SERVER_IP",   "192.168.0.51")
 MC_SERVER_PORT: int = int(os.getenv("MC_SERVER_PORT", "23232"))
